@@ -15,14 +15,14 @@ statically prerendered, installable PWA with no backend.
 - **Number bases** — `255 to hex, bin, oct`, `0xff to dec`, `0b1010 to hex/dec`.
 - **Numerals** — integer ↔ words (English and Indian lakh/crore) and Roman
   numerals (1–3999) in a cross-filling tab; also in the smart bar via
-  `1234 to words`, `2026 to roman`, `mcmxcix to number`.
+  `1234 to words`, `2026 to roman`, `mcmxcix to number`, `2500000 to crore`.
 - **Encode tab** — text ↔ Base64, URL-encoding, and hex, Unicode-safe (emoji
   round-trip); edit any cell to decode and re-derive the rest.
 - **Type-once-fill-all grid** — 16 categories including regional units
   (bigha, tola, gaj, maund…). Pin favourites to the top.
 - **Live currency** — 35 currencies in the grid (160+ recognised in the smart
-  bar), fetched keyless with a cached + bundled offline fallback; a dot flags
-  stale rates. Works in expressions too.
+  bar), fetched keyless with a cached + bundled offline fallback; the grid shows
+  the upstream timestamp and flags stale rates. Works in expressions too.
 - **Date tab** — days between dates, add/subtract durations, timezone
   conversion across major zones, and Unix-epoch ↔ calendar (UTC).
 - **Notation** — Auto / Decimal / Indian / Scientific / Engineering, plus an
@@ -42,6 +42,11 @@ Vitest · Playwright.
 Pure-TS logic modules (`registry`, `parser`, `format`, `currency`, `date`) power
 the grid and date math instantly with zero framework or math-library
 dependencies; mathjs is lazy-loaded only for smart-bar expressions.
+
+Fonts are self-hosted (`static/fonts`) so the offline PWA keeps its typography —
+the service worker only caches same-origin assets. The help panel is a native
+`<dialog>`, so its focus trap, Esc handling and focus restore come from the
+platform rather than from app code.
 
 ## Develop
 
