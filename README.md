@@ -25,9 +25,16 @@ statically prerendered, installable PWA with no backend.
   the upstream timestamp and flags stale rates. Works in expressions too.
 - **Date tab** — days between dates, add/subtract durations, timezone
   conversion across major zones, and Unix-epoch ↔ calendar (UTC).
-- **Notation** — Auto / Decimal / Indian / Scientific / Engineering, plus an
-  adjustable significant-digits precision (2–10); INR results also show a
-  lakh/crore hint.
+- **Notation** — Auto / Decimal / Fraction / Indian / Scientific / Engineering,
+  plus an adjustable significant-digits precision (2–10); INR results also show
+  a lakh/crore hint.
+- **Fractions** — a notation, not a tab, so it applies everywhere at once:
+  `5.375 in` reads `5 3/8 in` across the smart bar, the grid and the sibling
+  chips. Exact wherever an exact fraction exists under the cap (all the binary
+  denominators imperial work needs, plus friendly ones like 1/3); otherwise it
+  snaps to the nearest 1/64 and says `≈`, never a fraction pretending to be
+  exact. The precision stepper becomes the denominator cap (1/4 … 1/1024).
+  One-off via `0.375 to fraction`.
 - **Keyboard-first** — type anywhere to focus, `/` to focus, `↑↓` through
   suggestions, `Enter` copies and logs to history, `Esc` clears.
 - **Shareable URLs** — every result mirrors to `?q=…` for copy-paste sharing.

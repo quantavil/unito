@@ -47,7 +47,8 @@
 				{ label: 'Number to words', code: '1234 to words' },
 				{ label: 'Number to Roman', code: '2026 to roman' },
 				{ label: 'Roman to number', code: 'mcmxcix to number' },
-				{ label: 'Indian scale', code: '2500000 to crore' }
+				{ label: 'Indian scale', code: '2500000 to crore' },
+				{ label: 'Decimal to fraction', code: '0.375 to fraction' }
 			]
 		},
 		{

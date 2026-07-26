@@ -30,7 +30,7 @@ export type Parsed =
 	| { kind: 'convert'; expr: string; target: string; fast?: FastConvert }
 	| { kind: 'convert_multi'; expr: string; targets: string[]; fasts: (FastConvert | undefined)[] }
 	| { kind: 'base'; value: number; targets: BaseTarget[] }
-	| { kind: 'numeral'; to: 'words' | 'roman' | 'number'; n: number }
+	| { kind: 'numeral'; to: 'words' | 'roman' | 'number' | 'fraction'; n: number }
 	| { kind: 'scale'; to: 'lakh' | 'crore'; n: number }
 	| { kind: 'expression'; expr: string }
 	/** the target is unambiguous but the input isn't usable — say so here rather
@@ -243,6 +243,7 @@ function detectBase(q: string): Parsed | null {
 }
 
 const INTEGER_RE = /^-?\d[\d,]*$/;
+const DECIMAL_RE = /^-?[\d,]*\.?\d+$/;
 const ROMAN_RE = /^[mdclxvi]+$/i;
 
 function toStrictInt(s: string): number | null {
@@ -254,10 +255,19 @@ function toStrictInt(s: string): number | null {
 /** Numeral conversions: "1234 to words", "2026 to roman", "mcmxcix to number".
  *  The left side may be digits or a Roman numeral; the target picks the output. */
 function detectNumeral(q: string): Parsed | null {
-	const m = q.match(/^(.+?)\s+(?:to|in|as)\s+(words?|roman|numbers?|arabic|lakhs?|crores?)$/i);
+	const m = q.match(
+		/^(.+?)\s+(?:to|in|as)\s+(words?|roman|numbers?|arabic|lakhs?|crores?|fractions?)$/i
+	);
 	if (!m) return null;
 	const lhs = m[1].trim();
 	const tgt = m[2].toLowerCase();
+
+	// "0.375 to fraction" — a one-off of what the Fraction notation does globally
+	if (tgt.startsWith('fraction')) {
+		if (!DECIMAL_RE.test(lhs))
+			return { kind: 'error', message: 'Fractions need a number, e.g. 0.375 to fraction' };
+		return { kind: 'numeral', to: 'fraction', n: parseFloat(lhs.replace(/,/g, '')) };
+	}
 
 	// "N to lakh/crore" — the Indian scale words work as targets too, not just
 	// as input ("2 lakh"). The value is already expanded by then.

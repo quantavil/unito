@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { categories, convert, type Unit } from '$lib/registry';
-	import { formatNumber } from '$lib/format';
+	import { formatNumber, parseLoose } from '$lib/format';
 	import { notation, precision, pinned } from '$lib/stores/settings';
 	import { ratesAsOf, ratesStale } from '$lib/stores/rates';
 	import { copyWithToast } from '$lib/clipboard';
@@ -39,7 +39,9 @@
 	function onInput(unitId: string, raw: string) {
 		sourceId = unitId;
 		sourceRaw = raw;
-		const v = parseFloat(raw);
+		// parseLoose, not parseFloat: the other cells hold formatted values, and a
+		// user editing one of those would otherwise read "1,23,456" as 1
+		const v = parseLoose(raw);
 		const next: Record<string, string> = { [unitId]: raw };
 		if (raw.trim() !== '' && !Number.isNaN(v)) {
 			for (const u of category.units) {

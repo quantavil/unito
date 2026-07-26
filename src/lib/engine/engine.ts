@@ -88,7 +88,7 @@ export async function evaluateParsed(
 
 	if (parsed.kind === 'base') return evaluateBase(parsed.value, parsed.targets);
 
-	if (parsed.kind === 'numeral') return evaluateNumeral(parsed);
+	if (parsed.kind === 'numeral') return evaluateNumeral(parsed, precision);
 
 	if (parsed.kind === 'scale') {
 		const div = parsed.to === 'crore' ? 1e7 : 1e5;
@@ -168,8 +168,10 @@ async function evalMath(
 	}
 }
 
-function evaluateNumeral(p: Extract<Parsed, { kind: 'numeral' }>): EvalResult {
+function evaluateNumeral(p: Extract<Parsed, { kind: 'numeral' }>, precision: number): EvalResult {
 	if (p.to === 'number') return { ok: true, value: String(p.n), unit: '' };
+	if (p.to === 'fraction')
+		return { ok: true, value: formatNumber(p.n, 'fraction', precision), unit: '' };
 	if (p.to === 'roman') {
 		const r = toRoman(p.n);
 		return r ? { ok: true, value: r, unit: '' } : { ok: false, error: 'Roman numerals cover 1–3999' };

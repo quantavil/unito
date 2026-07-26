@@ -66,3 +66,20 @@ test('rejects a date that never existed', async ({ page }) => {
 	await page.getByLabel('Smart converter input').fill('2026-02-30');
 	await expect(page.locator('.result-error')).toContainText('Invalid date');
 });
+
+test('fraction notation applies everywhere and survives a round trip', async ({ page }) => {
+	await page.addInitScript(() => localStorage.setItem('almanac.notation.v1', '"fraction"'));
+	await page.goto('/');
+	await expect(page.locator('.notation-switch')).toHaveText('Fraction');
+	await expect(page.locator('.precision .val')).toHaveText('1/64');
+
+	await page.getByLabel('Smart converter input').fill('5.375 in to in');
+	await expect(page.locator('.result-card .num')).toHaveText('5 3/8');
+
+	// a formatted fraction must be readable back when the user edits that cell
+	const cm = page.locator('.cell', { hasText: 'Centimeter' }).first().locator('input');
+	await cm.fill('13 21/32');
+	await expect(page.locator('.cell', { hasText: 'Inch' }).first().locator('input')).toHaveValue(
+		'≈ 5 3/8'
+	);
+});
