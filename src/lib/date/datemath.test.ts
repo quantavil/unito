@@ -60,3 +60,17 @@ describe('addDuration', () => {
 		expect(formatLongDate(addDuration(base, 1, 'year', '-'))).toContain('July 18, 2025');
 	});
 });
+
+describe('invalid dates', () => {
+	it('rejects days that do not exist rather than rolling them forward', () => {
+		expect(resolveDate('2026-02-30')).toBeNull();
+		expect(resolveDate('feb 30 2026')).toBeNull();
+		expect(resolveDate('2026-02-29')).toBeNull(); // 2026 is not a leap year
+		expect(resolveDate('2026-04-31')).toBeNull();
+	});
+	it('still accepts the real ones', () => {
+		expect(resolveDate('2026-02-28')).not.toBeNull();
+		expect(resolveDate('2028-02-29')).not.toBeNull();
+		expect(resolveDate('feb 29 2028')).not.toBeNull();
+	});
+});

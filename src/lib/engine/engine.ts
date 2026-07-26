@@ -79,6 +79,8 @@ export async function evaluateParsed(
 ): Promise<EvalResult> {
 	if (parsed.kind === 'empty' || parsed.kind === 'lookup')
 		return { ok: false, error: '' };
+	if (parsed.kind === 'error')
+		return { ok: false, error: parsed.message };
 	if (parsed.kind === 'date_math')
 		return evaluateDateMath(parsed);
 	if (parsed.kind === 'number')
@@ -87,6 +89,11 @@ export async function evaluateParsed(
 	if (parsed.kind === 'base') return evaluateBase(parsed.value, parsed.targets);
 
 	if (parsed.kind === 'numeral') return evaluateNumeral(parsed);
+
+	if (parsed.kind === 'scale') {
+		const div = parsed.to === 'crore' ? 1e7 : 1e5;
+		return { ok: true, value: formatNumber(parsed.n / div, notation, precision), unit: parsed.to };
+	}
 
 	if (parsed.kind === 'convert_multi') {
 		const results: EvalResult[] = [];

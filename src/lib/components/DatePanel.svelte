@@ -117,10 +117,12 @@
 			if (isNaN(baseDate.getTime())) return 'Invalid Date';
 			const resolvedFromZone = tzSource === 'local' ? Intl.DateTimeFormat().resolvedOptions().timeZone : tzSource;
 			const resolvedToZone = tzTarget === 'local' ? Intl.DateTimeFormat().resolvedOptions().timeZone : tzTarget;
-			const offset = getTzOffset(baseDate, resolvedFromZone);
-			const utcTime = baseDate.getTime() - offset;
-			const targetDate = new Date(utcTime);
-			return targetDate.toLocaleDateString('en-US', {
+			// The offset has to be sampled at the real instant, not at the
+			// wall-clock-read-as-UTC one, or a conversion within a day of a DST
+			// change lands an hour out. One correction pass settles it.
+			let utcTime = baseDate.getTime() - getTzOffset(baseDate, resolvedFromZone);
+			utcTime = baseDate.getTime() - getTzOffset(new Date(utcTime), resolvedFromZone);
+			return new Date(utcTime).toLocaleDateString('en-US', {
 				timeZone: resolvedToZone,
 				weekday: 'long',
 				year: 'numeric',
@@ -128,7 +130,8 @@
 				day: 'numeric',
 				hour: '2-digit',
 				minute: '2-digit',
-				hour12: true
+				hour12: true,
+				timeZoneName: 'short'
 			});
 		} catch {
 			return 'Conversion Error';

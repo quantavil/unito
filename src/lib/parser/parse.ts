@@ -31,7 +31,11 @@ export type Parsed =
 	| { kind: 'convert_multi'; expr: string; targets: string[]; fasts: (FastConvert | undefined)[] }
 	| { kind: 'base'; value: number; targets: BaseTarget[] }
 	| { kind: 'numeral'; to: 'words' | 'roman' | 'number'; n: number }
+	| { kind: 'scale'; to: 'lakh' | 'crore'; n: number }
 	| { kind: 'expression'; expr: string }
+	/** the target is unambiguous but the input isn't usable — say so here rather
+	 *  than letting it fall through to mathjs and surface as "Unknown symbol" */
+	| { kind: 'error'; message: string }
 	| DateMathParsed;
 
 const NUMBER_RE = /^-?[\d,]*\.?\d+(e-?\d+)?$/i;
@@ -81,7 +85,10 @@ function expandFeetInches(s: string): string {
 
 function expandPercentages(s: string): string {
 	let res = s;
-	res = res.replace(/(\d+(?:\.\d+)?)\s*%\s+of\s+(.+?)(?=\s+(?:to|in|as)\b|$)/gi, '($2) * ($1 / 100)');
+	res = res.replace(
+		/(\d+(?:\.\d+)?)\s*(?:%|percent|pct)\s+of\s+(.+?)(?=\s+(?:to|in|as)\b|$)/gi,
+		'($2) * ($1 / 100)'
+	);
 	const addSubRe = /([a-z0-9\s.,+\-*/^()!]+?)\s*([+-])\s*(\d+(?:\.\d+)?)\s*%(?=\s+(?:to|in|as)\b|\s*[+-]|\s*\)|$)/i;
 	while (addSubRe.test(res)) {
 		res = res.replace(addSubRe, '($1) * (1 $2 ($3 / 100))');
@@ -211,7 +218,7 @@ const BASE_ALIASES: Record<string, BaseTarget> = {
 
 /** Number-base conversions: "0xff to dec", "255 to hex, bin", "0b1010 to hex/dec". */
 function detectBase(q: string): Parsed | null {
-	const m = q.match(/^(0x[0-9a-f]+|0b[01]+|0o[0-7]+|-?\d[\d,]*)\s+(?:to|in|as)\s+(.+)$/i);
+	const m = q.match(/^(.+?)\s+(?:to|in|as)\s+(.+)$/i);
 	if (!m) return null;
 	const targets: BaseTarget[] = [];
 	for (const part of m[2].split(/[,/]/)) {
@@ -221,10 +228,17 @@ function detectBase(q: string): Parsed | null {
 	}
 	if (!targets.length) return null;
 
+	// past this point the target is definitely a base, so any problem with the
+	// left side is a base-conversion error, not an unknown unit
+	const lhs = m[1].toLowerCase().replace(/,/g, '');
+	if (!/^(0x[0-9a-f]+|0b[01]+|0o[0-7]+|-?\d+)$/.test(lhs))
+		return { kind: 'error', message: 'Base conversion needs a whole number, e.g. 255, 0xff or 0b1010' };
+
 	// Number() handles the 0x/0b/0o prefixes natively; beyond 2^53 the digits
-	// would silently round, so treat that as unparseable rather than lie.
-	const value = Number(m[1].toLowerCase().replace(/,/g, ''));
-	if (!Number.isSafeInteger(value)) return null;
+	// would silently round, so refuse rather than lie.
+	const value = Number(lhs);
+	if (!Number.isSafeInteger(value))
+		return { kind: 'error', message: 'Number too large to convert exactly (max 9,007,199,254,740,991)' };
 	return { kind: 'base', value, targets };
 }
 
@@ -240,14 +254,30 @@ function toStrictInt(s: string): number | null {
 /** Numeral conversions: "1234 to words", "2026 to roman", "mcmxcix to number".
  *  The left side may be digits or a Roman numeral; the target picks the output. */
 function detectNumeral(q: string): Parsed | null {
-	const m = q.match(/^(.+?)\s+(?:to|in|as)\s+(words?|roman|numbers?|arabic)$/i);
+	const m = q.match(/^(.+?)\s+(?:to|in|as)\s+(words?|roman|numbers?|arabic|lakhs?|crores?)$/i);
 	if (!m) return null;
 	const lhs = m[1].trim();
 	const tgt = m[2].toLowerCase();
-	const to = tgt.startsWith('word') ? 'words' : tgt === 'roman' ? 'roman' : 'number';
 
+	// "N to lakh/crore" — the Indian scale words work as targets too, not just
+	// as input ("2 lakh"). The value is already expanded by then.
+	if (tgt.startsWith('lakh') || tgt.startsWith('crore')) {
+		const v = parseFloat(lhs.replace(/,/g, ''));
+		if (!Number.isFinite(v) || !/^-?[\d,]*\.?\d+$/.test(lhs)) return null;
+		return { kind: 'scale', to: tgt.startsWith('lakh') ? 'lakh' : 'crore', n: v };
+	}
+
+	const to = tgt.startsWith('word') ? 'words' : tgt === 'roman' ? 'roman' : 'number';
 	const n = toStrictInt(lhs) ?? (ROMAN_RE.test(lhs) ? fromRoman(lhs) : null);
-	return n === null ? null : { kind: 'numeral', to, n };
+	if (n !== null) return { kind: 'numeral', to, n };
+	// the target is unambiguous, so this is a numeral problem — not a unit lookup
+	return {
+		kind: 'error',
+		message:
+			to === 'roman'
+				? 'Roman numerals need a whole number from 1 to 3999'
+				: 'That needs a whole number (or a Roman numeral)'
+	};
 }
 
 const DATE_KEYWORD_RE = /^(today|tomorrow|yesterday)$/i;

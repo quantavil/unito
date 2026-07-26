@@ -258,3 +258,40 @@ describe('target autocomplete parsing', () => {
 	});
 });
 
+
+describe('unusable input with an unambiguous target', () => {
+	it('reports a base error rather than falling through to unit lookup', () => {
+		for (const q of ['5+5 to hex', 'abc to hex', '1.5 to bin']) {
+			const p = parse(q);
+			expect(p.kind).toBe('error');
+			if (p.kind === 'error') expect(p.message).toMatch(/whole number/i);
+		}
+	});
+	it('refuses integers past 2^53 instead of silently rounding them', () => {
+		const p = parse('999999999999999999999 to hex');
+		expect(p.kind).toBe('error');
+		if (p.kind === 'error') expect(p.message).toMatch(/too large/i);
+	});
+	it('reports a numeral error for non-integer numeral input', () => {
+		for (const q of ['1.5 to roman', '1e5 to words']) {
+			expect(parse(q).kind).toBe('error');
+		}
+	});
+});
+
+describe('Indian scale targets', () => {
+	it('converts a plain number into lakh/crore', () => {
+		expect(parse('2500000 to crore')).toMatchObject({ kind: 'scale', to: 'crore', n: 2500000 });
+		expect(parse('250000 to lakh')).toMatchObject({ kind: 'scale', to: 'lakh', n: 250000 });
+	});
+	it('still expands scale words on the left', () => {
+		expect(parse('1 lakh to crore')).toMatchObject({ kind: 'scale', to: 'crore', n: 100000 });
+	});
+});
+
+describe('percent spelled out', () => {
+	it('treats "percent"/"pct" like %', () => {
+		expect(parse('20 percent of 50')).toEqual(parse('20% of 50'));
+		expect(parse('20 pct of 50')).toEqual(parse('20% of 50'));
+	});
+});

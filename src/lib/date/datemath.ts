@@ -44,7 +44,12 @@ export function resolveDate(str: string): Date | null {
 	}
 
 	const iso = clean.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-	if (iso) return new Date(+iso[1], +iso[2] - 1, +iso[3]);
+	if (iso) {
+		const d = new Date(+iso[1], +iso[2] - 1, +iso[3]);
+		// Date rolls overflow forward, so "2026-02-30" would silently become
+		// March 2. A day that didn't survive the round trip never existed.
+		return d.getMonth() === +iso[2] - 1 && d.getDate() === +iso[3] ? d : null;
+	}
 
 	// validate against the raw string first so garbage ("not a date") is rejected;
 	// V8 would happily read a year out of "not a date 2026" otherwise.
@@ -58,12 +63,18 @@ export function resolveDate(str: string): Date | null {
 		const withYear = new Date(`${str} ${new Date().getFullYear()}`);
 		if (!isNaN(withYear.getTime())) {
 			withYear.setHours(0, 0, 0, 0);
-			return withYear;
+			return sameDayAsWritten(str, withYear) ? withYear : null;
 		}
 		d.setFullYear(new Date().getFullYear());
 	}
 	d.setHours(0, 0, 0, 0);
-	return d;
+	return sameDayAsWritten(str, d) ? d : null;
+}
+
+/** Reject word dates that Date rolled over ("feb 30 2026" -> Mar 2). */
+function sameDayAsWritten(str: string, d: Date): boolean {
+	const day = str.match(/\b(\d{1,2})\b(?!:)/);
+	return !day || d.getDate() === +day[1];
 }
 
 /** e.g. "Friday, December 25, 2026" */
