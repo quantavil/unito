@@ -7,7 +7,7 @@ import { toWordsEn, toRoman } from '../numerals/numerals';
 export interface MultiRow { value: string; unit?: string; error?: string }
 
 export type EvalResult =
-	| { ok: true; value: string; unit: string; multi?: MultiRow[]; fast?: { categoryId: string; toId: string; raw: number } }
+	| { ok: true; value: string; unit: string; multi?: MultiRow[]; fast?: { categoryId: string; fromId: string; toId: string; raw: number } }
 	| { ok: false; error: string };
 
 /** Wrap several conversion rows; `value` is the flat text used for copy/history. */
@@ -122,7 +122,7 @@ async function evalConvert(
 		const raw = convert(value, categoryId, fromId, toId);
 		const to = categories[categoryId].units.find((x) => x.id === toId)!;
 		if (!Number.isFinite(raw)) return { ok: false, error: 'Undefined for this value' };
-		return { ok: true, value: formatNumber(raw, notation, precision), unit: to.symbol, fast: { categoryId, toId, raw } };
+		return { ok: true, value: formatNumber(raw, notation, precision), unit: to.symbol, fast: { categoryId, fromId, toId, raw } };
 	}
 	// registryOnly targets (fuel economy: reciprocal/non-linear) can't be a mathjs
 	// unit, so they're only reachable via the fast path above, never in expressions.

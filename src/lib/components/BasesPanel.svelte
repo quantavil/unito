@@ -8,6 +8,13 @@
 		hex: { prefix: '0x', radix: 16, junk: /[^0-9a-fA-F]/g }
 	};
 
+	const CELLS = [
+		{ id: 'bin', label: 'Binary' },
+		{ id: 'oct', label: 'Octal' },
+		{ id: 'dec', label: 'Decimal' },
+		{ id: 'hex', label: 'Hexadecimal' }
+	];
+
 	let values = $state<Record<string, string>>({ dec: '', hex: '', bin: '', oct: '' });
 	let sourceId = $state<string | null>(null);
 
@@ -49,59 +56,24 @@
 </script>
 
 <div class="grid">
-	<label class="cell" class:source={sourceId === 'bin'}>
-		<span class="cell-label">Binary</span>
-		<div class="input-with-prefix">
-			<span class="prefix-badge">0b</span>
-			<input
-				type="text"
-				placeholder="0"
-				value={values.bin}
-				oninput={(e) => onInput('bin', e.currentTarget.value)}
-			/>
+	{#each CELLS as c (c.id)}
+		<div class="cell code-cell" class:source={sourceId === c.id}>
+			<label>
+				<span class="cell-label">{c.label}</span>
+				<div class="input-with-prefix">
+					{#if BASES[c.id].prefix}<span class="prefix-badge">{BASES[c.id].prefix}</span>{/if}
+					<input
+						type="text"
+						inputmode={c.id === 'dec' ? 'numeric' : undefined}
+						placeholder="0"
+						value={values[c.id]}
+						oninput={(e) => onInput(c.id, e.currentTarget.value)}
+					/>
+				</div>
+			</label>
+			<button class="copy" aria-label="Copy {c.label} value" title="Copy" onclick={() => copyCell(c.id)}>⧉</button>
 		</div>
-		<button class="copy" title="Copy" onclick={(e) => { e.preventDefault(); copyCell('bin'); }}>⧉</button>
-	</label>
-
-	<label class="cell" class:source={sourceId === 'oct'}>
-		<span class="cell-label">Octal</span>
-		<div class="input-with-prefix">
-			<span class="prefix-badge">0o</span>
-			<input
-				type="text"
-				placeholder="0"
-				value={values.oct}
-				oninput={(e) => onInput('oct', e.currentTarget.value)}
-			/>
-		</div>
-		<button class="copy" title="Copy" onclick={(e) => { e.preventDefault(); copyCell('oct'); }}>⧉</button>
-	</label>
-
-	<label class="cell" class:source={sourceId === 'dec'}>
-		<span class="cell-label">Decimal</span>
-		<input
-			type="text"
-			inputmode="numeric"
-			placeholder="0"
-			value={values.dec}
-			oninput={(e) => onInput('dec', e.currentTarget.value)}
-		/>
-		<button class="copy" title="Copy" onclick={(e) => { e.preventDefault(); copyCell('dec'); }}>⧉</button>
-	</label>
-	
-	<label class="cell" class:source={sourceId === 'hex'}>
-		<span class="cell-label">Hexadecimal</span>
-		<div class="input-with-prefix">
-			<span class="prefix-badge">0x</span>
-			<input
-				type="text"
-				placeholder="0"
-				value={values.hex}
-				oninput={(e) => onInput('hex', e.currentTarget.value)}
-			/>
-		</div>
-		<button class="copy" title="Copy" onclick={(e) => { e.preventDefault(); copyCell('hex'); }}>⧉</button>
-	</label>
+	{/each}
 </div>
 
 <style>
@@ -112,7 +84,7 @@
 		width: 100%;
 	}
 	.prefix-badge {
-		font: 600 19px var(--sans);
+		font: 600 15px var(--mono);
 		color: var(--ink-soft);
 		user-select: none;
 		margin-top: 1px;

@@ -14,7 +14,7 @@
 	import HistoryPanel from '$lib/components/HistoryPanel.svelte';
 	import Toast from '$lib/components/Toast.svelte';
 	import { activeCategory } from '$lib/stores/settings';
-	import { ratesStale } from '$lib/stores/rates';
+	import { ratesAsOf, ratesStale } from '$lib/stores/rates';
 	import { loadRates } from '$lib/currency/currency';
 	import { loadEngine, injectRates } from '$lib/engine/engine';
 
@@ -27,6 +27,7 @@
 		loadRates(localStorage)
 			.then(async (info) => {
 				ratesStale.set(info.stale);
+				ratesAsOf.set(info.asOf);
 				await engineReady;
 				injectRates(info.rates);
 			})
@@ -40,6 +41,8 @@
 			const t = e.target as HTMLElement | null;
 			if (t && /^(input|textarea|select)$/i.test(t.tagName)) return;
 			if (e.metaKey || e.ctrlKey || e.altKey) return;
+			// don't type into the bar behind an open dialog, or mid-IME-composition
+			if (e.isComposing || document.querySelector('dialog[open]')) return;
 			if (e.key === '/') {
 				e.preventDefault();
 				smartBar?.focus();

@@ -11,7 +11,11 @@ export function pushEntry(list: HistoryEntry[], entry: HistoryEntry): HistoryEnt
 	return [entry, ...list].slice(0, 50);
 }
 
-export const history = persisted<HistoryEntry[]>('almanac.history.v1', []);
+export const history = persisted<HistoryEntry[]>(
+	'almanac.history.v1',
+	[],
+	(v) => Array.isArray(v) && v.every((e) => e && typeof e.query === 'string' && typeof e.result === 'string')
+);
 
 export function recordHistory(query: string, result: string): void {
 	history.update((list) => pushEntry(list, { query, result, ts: Date.now() }));

@@ -78,10 +78,19 @@
 		if (success) logResult();
 	}
 
-	function jumpTo(categoryId: string) {
-		activeCategory.set(categoryId);
+	let suggesting = $derived(
+		(parsed.kind === 'lookup' || parsed.kind === 'lookup_target') && parsed.matches.length > 0
+	);
+
+	function clear() {
 		query = '';
 		run('');
+		inputEl?.focus();
+	}
+
+	function jumpTo(categoryId: string) {
+		activeCategory.set(categoryId);
+		clear();
 	}
 
 	function swap() {
@@ -132,10 +141,7 @@
 			logResult(); // record even if the clipboard copy is blocked
 			copyResult();
 		}
-		else if (e.key === 'Escape') {
-			query = '';
-			run('');
-		}
+		else if (e.key === 'Escape') clear();
 	}
 
 	export function setQuery(q: string) {
@@ -159,31 +165,46 @@
 </script>
 
 <div class="smartbar-wrap">
-	<input
-		bind:this={inputEl}
-		class="smartbar"
-		value={query}
-		oninput={onInput}
-		onkeydown={onKeydown}
-		placeholder="Try: 12 km to mi · 5 ft 10 in to cm · 2 lakh inr to usd · 1250 * 1.08"
-		aria-label="Smart converter input"
-	/>
+	<div class="smartbar-field">
+		<input
+			bind:this={inputEl}
+			class="smartbar"
+			value={query}
+			oninput={onInput}
+			onkeydown={onKeydown}
+			placeholder="Try: 12 km to mi · 5 ft 10 in to cm · 2 lakh inr to usd · 1250 * 1.08"
+			aria-label="Smart converter input"
+			role="combobox"
+			aria-autocomplete="list"
+			aria-controls="smartbar-suggestions"
+			aria-expanded={suggesting}
+			aria-activedescendant={suggesting ? `suggestion-${selected}` : undefined}
+		/>
+		{#if query}
+			<button class="smartbar-clear" onclick={clear} aria-label="Clear input" title="Clear (Esc)">×</button>
+		{/if}
+	</div>
+
+	{#if parsed.kind === 'lookup'}
+		<Suggestions matches={parsed.matches} {selected} onjump={jumpTo} />
+	{:else if parsed.kind === 'lookup_target'}
+		{@const p = parsed}
+		<Suggestions
+			matches={p.matches}
+			{selected}
+			mode="convert"
+			onselect={(m) => {
+				query = `${p.expr} to ${m.unit.symbol}`;
+				run(query);
+				inputEl?.focus();
+			}}
+		/>
+	{/if}
+
+	<!-- only the answer is announced; re-reading the whole suggestion list on
+	     every keystroke is unusable with a screen reader -->
 	<div aria-live="polite">
-		{#if parsed.kind === 'lookup'}
-			<Suggestions matches={parsed.matches} {selected} onjump={jumpTo} />
-		{:else if parsed.kind === 'lookup_target'}
-			{@const p = parsed}
-			<Suggestions
-				matches={p.matches}
-				{selected}
-				mode="convert"
-				onselect={(m) => {
-					query = `${p.expr} to ${m.unit.symbol}`;
-					run(query);
-					inputEl?.focus();
-				}}
-			/>
-		{:else if result?.ok}
+		{#if result?.ok}
 			<ResultCard value={result.value} unit={result.unit} multi={result.multi} fast={result.fast} oncopy={copyResult} onswap={parsed.kind === 'convert' && parsed.fast ? swap : undefined} />
 		{:else if result && !result.ok && result.error}
 			<div class="result-error">{result.error}</div>

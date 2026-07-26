@@ -15,17 +15,18 @@
 		value: string;
 		unit: string;
 		multi?: MultiRow[];
-		fast?: { categoryId: string; toId: string; raw: number };
+		fast?: { categoryId: string; fromId: string; toId: string; raw: number };
 		oncopy: () => void;
 		onswap?: () => void;
 	} = $props();
 
-	// sibling conversions only when we know the registry category (fast path)
+	// sibling conversions only when we know the registry category (fast path).
+	// Both ends are skipped — restating the input or the answer as a chip is noise.
 	let siblings = $derived.by(() => {
 		if (!fast) return [];
 		const cat = categories[fast.categoryId];
 		return cat.units
-			.filter((u) => u.id !== fast.toId)
+			.filter((u) => u.id !== fast.toId && u.id !== fast.fromId)
 			.slice(0, 4)
 			.map((u) => ({
 				symbol: u.symbol,
@@ -48,19 +49,11 @@
 	});
 </script>
 
-<div
-	class="result-card"
-	class:multi-card={multi}
-	onclick={oncopy}
-	onkeydown={(e) => {
-		if (e.key === 'Enter' || e.key === ' ') {
-			e.preventDefault();
-			oncopy();
-		}
-	}}
-	role="button"
-	tabindex="0"
->
+<!-- Clicking anywhere on the card copies; the Copy button is the keyboard and
+     screen-reader path, so the card itself needs no button role (which would
+     have made the swap button a button inside a button). -->
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+<div class="result-card" class:multi-card={multi} onclick={oncopy}>
 	{#if multi}
 		{#each multi as row}
 			{#if row.error}
@@ -72,19 +65,26 @@
 	{:else}
 		<div class="result-header">
 			<div class="big"><span class="num">{value}</span>{#if unit}&nbsp;{unit}{/if}{#if indianLabel}&nbsp;<span class="indian-label">{indianLabel}</span>{/if}</div>
-			{#if onswap}
+			<div class="card-actions">
+				{#if onswap}
+					<button
+						class="swap-btn"
+						onclick={(e) => {
+							e.stopPropagation();
+							onswap();
+						}}
+						title="Swap conversion direction"
+						aria-label="Swap units"
+					>
+						⇄
+					</button>
+				{/if}
 				<button
-					class="swap-btn"
-					onclick={(e) => {
-						e.stopPropagation();
-						onswap();
-					}}
-					title="Swap conversion direction"
-					aria-label="Swap units"
-				>
-					⇄
-				</button>
-			{/if}
+					class="copy-btn"
+					onclick={(e) => { e.stopPropagation(); oncopy(); }}
+					aria-label="Copy result"
+				>⧉ Copy</button>
+			</div>
 		</div>
 		{#if siblings.length}
 			<div class="siblings">

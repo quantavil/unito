@@ -69,36 +69,44 @@
 </script>
 
 <div class="grid">
-	<label class="cell" class:source={sourceId === 'text'}>
-		<span class="cell-label">Text</span>
-		<textarea rows="1" placeholder="type text…" bind:this={taText} value={text} oninput={(e) => onText(e.currentTarget.value)}></textarea>
-		<button class="copy" title="Copy" onclick={(e) => { e.preventDefault(); if (text) copyWithToast(text); }}>⧉</button>
-	</label>
+	<div class="cell" class:source={sourceId === 'text'} class:invalid={invalidId === 'text'}>
+		<label>
+			<span class="cell-label">Text</span>
+			<textarea rows="1" placeholder="type text…" bind:this={taText} value={text} oninput={(e) => onText(e.currentTarget.value)}></textarea>
+		</label>
+		<button class="copy" aria-label="Copy Text" title="Copy" onclick={() => { if (text) copyWithToast(text); }}>⧉</button>
+	</div>
 
-	<label class="cell" class:source={sourceId === 'b64'} class:invalid={invalidId === 'b64'}>
-		<span class="cell-label">Base64</span>
-		<textarea rows="1" placeholder="—" bind:this={taB64} value={b64} oninput={(e) => onB64(e.currentTarget.value)}></textarea>
-		<button class="copy" title="Copy" onclick={(e) => { e.preventDefault(); if (b64) copyWithToast(b64); }}>⧉</button>
-	</label>
+	<div class="cell code-cell" class:source={sourceId === 'b64'} class:invalid={invalidId === 'b64'}>
+		<label>
+			<span class="cell-label">Base64</span>
+			<textarea rows="1" placeholder="—" bind:this={taB64} value={b64} oninput={(e) => onB64(e.currentTarget.value)}></textarea>
+		</label>
+		<button class="copy" aria-label="Copy Base64" title="Copy" onclick={() => { if (b64) copyWithToast(b64); }}>⧉</button>
+	</div>
 
-	<label class="cell" class:source={sourceId === 'url'} class:invalid={invalidId === 'url'}>
-		<span class="cell-label">URL-encoded</span>
-		<textarea rows="1" placeholder="—" bind:this={taUrl} value={url} oninput={(e) => onUrl(e.currentTarget.value)}></textarea>
-		<button class="copy" title="Copy" onclick={(e) => { e.preventDefault(); if (url) copyWithToast(url); }}>⧉</button>
-	</label>
+	<div class="cell code-cell" class:source={sourceId === 'url'} class:invalid={invalidId === 'url'}>
+		<label>
+			<span class="cell-label">URL-encoded</span>
+			<textarea rows="1" placeholder="—" bind:this={taUrl} value={url} oninput={(e) => onUrl(e.currentTarget.value)}></textarea>
+		</label>
+		<button class="copy" aria-label="Copy URL-encoded" title="Copy" onclick={() => { if (url) copyWithToast(url); }}>⧉</button>
+	</div>
 
-	<label class="cell" class:source={sourceId === 'hex'} class:invalid={invalidId === 'hex'}>
-		<span class="cell-label">Hex (UTF-8)</span>
-		<textarea rows="1" placeholder="—" bind:this={taHex} value={hex} oninput={(e) => onHex(e.currentTarget.value)}></textarea>
-		<button class="copy" title="Copy" onclick={(e) => { e.preventDefault(); if (hex) copyWithToast(hex); }}>⧉</button>
-	</label>
+	<div class="cell code-cell" class:source={sourceId === 'hex'} class:invalid={invalidId === 'hex'}>
+		<label>
+			<span class="cell-label">Hex (UTF-8)</span>
+			<textarea rows="1" placeholder="—" bind:this={taHex} value={hex} oninput={(e) => onHex(e.currentTarget.value)}></textarea>
+		</label>
+		<button class="copy" aria-label="Copy Hex (UTF-8)" title="Copy" onclick={() => { if (hex) copyWithToast(hex); }}>⧉</button>
+	</div>
+
 </div>
 
 <style>
 	.cell textarea {
 		width: 100%;
 		border: 0;
-		outline: none;
 		background: transparent;
 		color: var(--ink);
 		font: 600 19px var(--sans);
@@ -106,8 +114,13 @@
 		resize: none;
 		overflow: hidden;
 		line-height: 1.35;
-		word-break: break-word;
+		word-break: break-all;
 		display: block;
+	}
+	/* Base64 / URL / hex are code — monospace so digits and case are legible */
+	.code-cell textarea {
+		font: 500 15px/1.45 var(--mono);
+		letter-spacing: 0.2px;
 	}
 	.cell.invalid {
 		border-color: color-mix(in srgb, red 45%, var(--line));

@@ -16,9 +16,12 @@
 	} = $props();
 </script>
 
-<div class="suggestions">
+<div class="suggestions" id="smartbar-suggestions" role="listbox" aria-label="Unit suggestions">
 	{#each matches.slice(0, 5) as m, i}
 		<button
+			id="suggestion-{i}"
+			role="option"
+			aria-selected={i === selected}
 			class:sel={i === selected}
 			onclick={() => {
 				if (mode === 'convert') {

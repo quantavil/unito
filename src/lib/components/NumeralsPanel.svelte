@@ -44,46 +44,50 @@
 </script>
 
 <div class="grid">
-	<label class="cell" class:source={sourceId === 'num'}>
-		<span class="cell-label">Number</span>
-		<input
-			type="text"
-			inputmode="numeric"
-			placeholder="0"
-			value={numStr}
-			oninput={(e) => onNum(e.currentTarget.value)}
-		/>
-		<button class="copy" title="Copy" onclick={(e) => { e.preventDefault(); if (numStr) copyWithToast(numStr); }}>⧉</button>
-	</label>
+	<div class="cell" class:source={sourceId === 'num'}>
+		<label>
+			<span class="cell-label">Number</span>
+			<input
+				type="text"
+				inputmode="numeric"
+				placeholder="0"
+				value={numStr}
+				oninput={(e) => onNum(e.currentTarget.value)}
+			/>
+		</label>
+		<button class="copy" aria-label="Copy number" title="Copy" onclick={() => { if (numStr) copyWithToast(numStr); }}>⧉</button>
+	</div>
 
-	<label class="cell" class:source={sourceId === 'roman'}>
-		<span class="cell-label">Roman (1–3999)</span>
-		<input
-			type="text"
-			placeholder="—"
-			value={romanStr}
-			oninput={(e) => onRoman(e.currentTarget.value)}
-		/>
-		<button class="copy" title="Copy" onclick={(e) => { e.preventDefault(); if (romanStr) copyWithToast(romanStr); }}>⧉</button>
-	</label>
+	<div class="cell" class:source={sourceId === 'roman'}>
+		<label>
+			<span class="cell-label">Roman (1–3999)</span>
+			<input
+				type="text"
+				placeholder="—"
+				value={romanStr}
+				oninput={(e) => onRoman(e.currentTarget.value)}
+			/>
+		</label>
+		<button class="copy" aria-label="Copy Roman numeral" title="Copy" onclick={() => { if (romanStr) copyWithToast(romanStr); }}>⧉</button>
+	</div>
 
 	<div class="cell">
 		<span class="cell-label">English words</span>
 		<div class="readout">{wordsEn ?? '—'}</div>
-		<button class="copy" title="Copy" onclick={() => { if (wordsEn) copyWithToast(wordsEn); }}>⧉</button>
+		<button class="copy" aria-label="Copy English words" title="Copy" onclick={() => { if (wordsEn) copyWithToast(wordsEn); }}>⧉</button>
 	</div>
 
 	<div class="cell">
 		<span class="cell-label">Indian words</span>
 		<div class="readout">{wordsIn ?? '—'}</div>
-		<button class="copy" title="Copy" onclick={() => { if (wordsIn) copyWithToast(wordsIn); }}>⧉</button>
+		<button class="copy" aria-label="Copy Indian words" title="Copy" onclick={() => { if (wordsIn) copyWithToast(wordsIn); }}>⧉</button>
 	</div>
 </div>
 
 <style>
 	.readout {
 		min-height: 1.4em;
-		padding-right: 22px;
+		padding-right: 34px;
 		font: 600 19px var(--sans);
 		color: var(--ink);
 		word-break: break-word;

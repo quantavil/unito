@@ -3,6 +3,7 @@
 	import { categories, convert, type Unit } from '$lib/registry';
 	import { formatNumber } from '$lib/format';
 	import { notation, precision, pinned } from '$lib/stores/settings';
+	import { ratesAsOf, ratesStale } from '$lib/stores/rates';
 	import { copyWithToast } from '$lib/clipboard';
 
 	let { categoryId }: { categoryId: string } = $props();
@@ -66,23 +67,38 @@
 	let isPinned = $derived((id: string) => ($pinned[categoryId] ?? []).includes(id));
 </script>
 
+{#if categoryId === 'currency' && $ratesAsOf}
+	<p class="rates-note" class:stale={$ratesStale}>
+		{#if $ratesStale}
+			<span class="stale-dot"></span>Offline — rates last updated {$ratesAsOf}
+		{:else}
+			Rates as of {$ratesAsOf}
+		{/if}
+	</p>
+{/if}
+
 <div class="grid">
 	{#each orderedUnits as u (u.id)}
-		<label class="cell" class:source={sourceId === u.id} class:pinned={isPinned(u.id)}>
-			<span class="cell-label">{u.name}</span>
-			<input
-				inputmode="decimal"
-				placeholder="0"
-				value={values[u.id] ?? ''}
-				oninput={(e) => onInput(u.id, e.currentTarget.value)}
-			/>
+		<!-- the buttons sit outside the <label> so they aren't nested interactive
+		     controls that need their label activation cancelled -->
+		<div class="cell" class:source={sourceId === u.id} class:pinned={isPinned(u.id)}>
+			<label>
+				<span class="cell-label">{u.name}</span>
+				<input
+					inputmode="decimal"
+					placeholder="0"
+					value={values[u.id] ?? ''}
+					oninput={(e) => onInput(u.id, e.currentTarget.value)}
+				/>
+			</label>
 			<button
 				class="pin"
 				title={isPinned(u.id) ? 'Unpin' : 'Pin to top'}
+				aria-label={isPinned(u.id) ? `Unpin ${u.name}` : `Pin ${u.name} to top`}
 				aria-pressed={isPinned(u.id)}
-				onclick={(e) => { e.preventDefault(); togglePin(u.id); }}
+				onclick={() => togglePin(u.id)}
 			>{isPinned(u.id) ? '★' : '☆'}</button>
-			<button class="copy" title="Copy" onclick={(e) => { e.preventDefault(); copyCell(u.id); }}>⧉</button>
-		</label>
+			<button class="copy" aria-label="Copy {u.name} value" title="Copy" onclick={() => copyCell(u.id)}>⧉</button>
+		</div>
 	{/each}
 </div>
