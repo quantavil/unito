@@ -1,12 +1,14 @@
 <script lang="ts">
 	import {
 		addDuration,
+		clockDiffMinutes,
 		diffDaysLabel,
+		durationLabel,
 		formatLongDate,
 		resolveDate,
 		type DurationUnit
 	} from '#lib/date/datemath.ts';
-	import { zonedToUtc } from '#lib/date/timezone.ts';
+	import { zonedToUtc, zoneOffset } from '#lib/date/timezone.ts';
 	import { copyWithToast } from '#lib/clipboard.ts';
 	import Icon from '#lib/ui/Icon.svelte';
 
@@ -23,6 +25,21 @@
 		const d2 = resolveDate(endStr);
 		if (!d1 || !d2) return 'Pick two dates';
 		return diffDaysLabel(d1, d2);
+	});
+
+	// State for clock-time difference
+	let fromTime = $state('09:00');
+	let toTime = $state('17:30');
+
+	const timeDiff = $derived.by(() => {
+		const minutes = clockDiffMinutes(fromTime, toTime);
+		if (minutes === null) return { text: 'Pick two times', detail: '' };
+		const hours = +(minutes / 60).toFixed(2);
+		const nextDay = toTime < fromTime ? ' · ends the next day' : '';
+		return {
+			text: durationLabel(minutes),
+			detail: `${hours} hours · ${minutes} minutes${nextDay}`
+		};
 	});
 
 	// State for arithmetic calculator
@@ -91,8 +108,9 @@
 
 	const tzResult = $derived.by(() => {
 		const wall = Date.parse(tzSourceStr + 'Z');
-		if (Number.isNaN(wall)) return 'Pick a date and time';
-		return zonedToUtc(wall, zone(tzSource)).toLocaleString('en-US', {
+		if (Number.isNaN(wall)) return { text: 'Pick a date and time', detail: '' };
+		const instant = zonedToUtc(wall, zone(tzSource));
+		const text = instant.toLocaleString('en-US', {
 			timeZone: zone(tzTarget),
 			weekday: 'short',
 			year: 'numeric',
@@ -102,12 +120,22 @@
 			minute: '2-digit',
 			timeZoneName: 'short'
 		});
+		const gap = Math.round(
+			(zoneOffset(instant, zone(tzTarget)) - zoneOffset(instant, zone(tzSource))) / 60000
+		);
+		const detail = gap
+			? `Time difference: ${durationLabel(Math.abs(gap))} ${gap > 0 ? 'ahead' : 'behind'}`
+			: 'No time difference';
+		return { text, detail };
 	});
 </script>
 
-{#snippet answer(text: string)}
+{#snippet answer(text: string, detail = '')}
 	<div class="answer">
-		<output>{text}</output>
+		<output>
+			{text}
+			{#if detail}<small>{detail}</small>{/if}
+		</output>
 		<button
 			class="btn ghost icon"
 			title="Copy"
@@ -133,6 +161,21 @@
 			</label>
 		</div>
 		{@render answer(durationResult)}
+	</section>
+
+	<section aria-labelledby="d-diff">
+		<h3 id="d-diff">Time difference</h3>
+		<div class="row">
+			<label>
+				<span>Start time</span>
+				<input class="field" type="time" bind:value={fromTime} />
+			</label>
+			<label>
+				<span>End time</span>
+				<input class="field" type="time" bind:value={toTime} />
+			</label>
+		</div>
+		{@render answer(timeDiff.text, timeDiff.detail)}
 	</section>
 
 	<section aria-labelledby="d-add">
@@ -190,7 +233,7 @@
 				</select>
 			</label>
 		</div>
-		{@render answer(tzResult)}
+		{@render answer(tzResult.text, tzResult.detail)}
 	</section>
 
 	<section aria-labelledby="d-epoch">
@@ -270,5 +313,12 @@
 		line-height: 1.3;
 		letter-spacing: -0.01em;
 		text-wrap: balance;
+	}
+	small {
+		display: block;
+		color: var(--ink-2);
+		font-size: var(--text-s);
+		font-weight: 450;
+		letter-spacing: normal;
 	}
 </style>

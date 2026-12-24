@@ -163,7 +163,7 @@
 			display: block;
 			align-self: start;
 			width: auto;
-			max-height: 100dvh;
+			max-height: calc(100dvh - var(--topbar));
 			padding: var(--s-2) var(--s-1) var(--s-4) 0;
 			border: 0;
 			background: transparent;

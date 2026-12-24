@@ -111,6 +111,7 @@
 		--r-3: 14px;
 
 		--control: 2.25rem;
+		--topbar: 4rem;
 		--ease: cubic-bezier(0.16, 1, 0.3, 1);
 		--lift:
 			0 1px 2px light-dark(oklch(0.2 0.02 265 / 6%), oklch(0 0 0 / 30%)),

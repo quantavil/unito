@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { addDuration, diffDaysLabel, formatLongDate, resolveDate } from './datemath';
+import {
+	addDuration,
+	clockDiffMinutes,
+	diffDaysLabel,
+	durationLabel,
+	formatLongDate,
+	resolveDate
+} from './datemath';
 
 describe('resolveDate', () => {
 	it('parses ISO dates in local time (no UTC day shift)', () => {
@@ -72,5 +79,20 @@ describe('invalid dates', () => {
 		expect(resolveDate('2026-02-28')).not.toBeNull();
 		expect(resolveDate('2028-02-29')).not.toBeNull();
 		expect(resolveDate('feb 29 2028')).not.toBeNull();
+	});
+});
+
+describe('time difference', () => {
+	it('measures clock times, wrapping past midnight', () => {
+		expect(clockDiffMinutes('09:30', '18:15')).toBe(525);
+		expect(clockDiffMinutes('22:00', '06:00')).toBe(480);
+		expect(clockDiffMinutes('09:00', '09:00')).toBe(0);
+		expect(clockDiffMinutes('', '09:00')).toBeNull();
+	});
+	it('spells out hours and minutes', () => {
+		expect(durationLabel(525)).toBe('8 hours, 45 minutes');
+		expect(durationLabel(60)).toBe('1 hour');
+		expect(durationLabel(1)).toBe('1 minute');
+		expect(durationLabel(0)).toBe('0 minutes');
 	});
 });

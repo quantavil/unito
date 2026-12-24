@@ -181,11 +181,6 @@
 	<HistoryPanel onrerun={rerun} />
 </div>
 
-<footer>
-	<p>Unito works offline. Everything you type stays on your device.</p>
-	<p><kbd>?</kbd> shortcuts and examples</p>
-</footer>
-
 <Toast />
 <UpdateBanner />
 <HelpModal bind:isOpen={showHelp} onselect={(code) => smartBar?.setQuery(code)} />
@@ -211,7 +206,7 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: var(--s-2) var(--s-3);
-		min-height: 4rem;
+		min-height: var(--topbar);
 		padding: var(--s-2) max(var(--s-4), env(safe-area-inset-left));
 		border-bottom: 1px solid var(--line);
 		background: var(--surface);
@@ -248,7 +243,7 @@
 	}
 	main {
 		min-width: 0;
-		padding-bottom: var(--s-6);
+		padding-bottom: calc(var(--s-6) + env(safe-area-inset-bottom));
 	}
 	main:focus {
 		outline: none;
@@ -290,19 +285,6 @@
 	}
 	.picker {
 		margin-left: auto;
-	}
-
-	footer {
-		display: flex;
-		flex-wrap: wrap;
-		justify-content: space-between;
-		gap: var(--s-2) var(--s-5);
-		width: 100%;
-		max-width: 92rem;
-		margin-inline: auto;
-		padding: var(--s-5) var(--s-4) calc(var(--s-6) + env(safe-area-inset-bottom));
-		color: var(--ink-2);
-		font-size: var(--text-xs);
 	}
 
 	@media (width < 40rem) {

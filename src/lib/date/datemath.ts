@@ -109,3 +109,24 @@ export function diffDaysLabel(start: Date, end: Date): string {
 	}
 	return diffDays < 0 ? `-${label}` : label;
 }
+
+/** Minutes from one "HH:MM" clock time to the next; an earlier end is the following day. */
+export function clockDiffMinutes(start: string, end: string): number | null {
+	const toMinutes = (s: string) => {
+		const m = s.match(/^(\d{2}):(\d{2})/);
+		return m ? +m[1] * 60 + +m[2] : null;
+	};
+	const a = toMinutes(start);
+	const b = toMinutes(end);
+	return a === null || b === null ? null : (b - a + 1440) % 1440;
+}
+
+/** e.g. "8 hours, 45 minutes" */
+export function durationLabel(minutes: number): string {
+	const h = Math.floor(minutes / 60);
+	const m = minutes % 60;
+	const parts = [];
+	if (h) parts.push(plural(h, 'hour'));
+	if (m || !h) parts.push(plural(m, 'minute'));
+	return parts.join(', ');
+}
