@@ -2,16 +2,29 @@ import { categories, convert, findUnit, findUnits } from '../registry/index.ts';
 import { formatNumber, type Notation } from '../format.ts';
 import type {
 	BaseTarget,
+	BmiParsed,
+	ClockDiffParsed,
 	DateMathParsed,
 	FastConvert,
 	GstParsed,
+	MoneyParsed,
 	Parsed,
 	PercentParsed,
 	TimeParsed
 } from '../parser/parse.ts';
-import { addDuration, diffDaysLabel, formatLongDate, resolveDate } from '../date/datemath.ts';
+import {
+	addDuration,
+	ageBetween,
+	clockDiffMinutes,
+	diffDaysLabel,
+	diffWorkdaysLabel,
+	durationLabel,
+	formatLongDate,
+	resolveDate
+} from '../date/datemath.ts';
 import { formatOffset, localZone, zonedParts, zonedToUtc, zoneOffset } from '../date/timezone.ts';
-import { toWordsEn, toRoman } from '../numerals/numerals.ts';
+import { toWordsEn, toWordsIn, toRoman } from '../numerals/numerals.ts';
+import { bmiBand, emi, sipValue } from './calculators.ts';
 import { mathUnits } from './mathUnits.ts';
 
 export interface MultiRow {
@@ -95,6 +108,10 @@ export async function evaluateParsed(
 	if (parsed.kind === 'percent') return evaluatePercent(parsed, notation, precision);
 	if (parsed.kind === 'gst') return evaluateGst(parsed, notation, precision);
 	if (parsed.kind === 'time') return evaluateTime(parsed, now);
+	if (parsed.kind === 'clock_diff') return evaluateClockDiff(parsed);
+	if (parsed.kind === 'loan' || parsed.kind === 'split' || parsed.kind === 'tip')
+		return evaluateMoney(parsed, notation, precision);
+	if (parsed.kind === 'bmi') return evaluateBmi(parsed);
 	if (parsed.kind === 'number')
 		return { ok: true, value: formatNumber(parsed.value, notation, precision), unit: '' };
 
@@ -212,8 +229,14 @@ function evaluateNumeral(p: Extract<Parsed, { kind: 'numeral' }>, precision: num
 			? { ok: true, value: r, unit: '' }
 			: { ok: false, error: 'Roman numerals cover 1–3999' };
 	}
-	// to words (English; the Numerals tab also shows the Indian lakh/crore spelling)
 	const en = toWordsEn(p.n);
+	const indian = toWordsIn(p.n);
+	// from one lakh up the two systems differ: lead with the Indian one, show both
+	if (en && indian && en !== indian)
+		return breakdown(indian, [
+			{ value: indian, unit: 'Indian' },
+			{ value: en, unit: 'international' }
+		]);
 	return en
 		? { ok: true, value: en, unit: '' }
 		: { ok: false, error: 'Number too large to spell out' };
@@ -270,8 +293,9 @@ function friendly(msg: string): string {
 	const sym = msg.match(/Undefined symbol (\w+)/);
 	if (sym) return `Unknown unit or symbol: ${sym[1]}`;
 	if (/Units do not match/i.test(msg)) return `Can't convert between those dimensions`;
-	if (/Unexpected/i.test(msg)) return 'Incomplete expression';
-	return msg;
+	if (/Unexpected|expected/i.test(msg)) return 'Incomplete expression';
+	// whatever else mathjs says is about its own internals
+	return "Couldn't work that out. Check the expression.";
 }
 
 function evaluateDateMath(parsed: DateMathParsed): EvalResult {
@@ -283,11 +307,23 @@ function evaluateDateMath(parsed: DateMathParsed): EvalResult {
 			const d = resolveDate(parsed.targetDate);
 			return d ? done(formatLongDate(d)) : invalid(parsed.targetDate);
 		}
+		case 'age': {
+			const birth = resolveDate(parsed.birthDate);
+			if (!birth) return invalid(parsed.birthDate);
+			const age = ageBetween(birth, resolveDate('today')!);
+			if (!age) return { ok: false, error: 'That birth date is in the future' };
+			return breakdown(age.label, [
+				{ value: age.label, unit: 'old' },
+				{ value: age.totalDays.toLocaleString('en-US'), unit: 'days in total' }
+			]);
+		}
 		case 'arithmetic': {
 			const base = resolveDate(parsed.baseDate);
 			if (!base) return invalid(parsed.baseDate);
 			const { durationVal, durationUnit, operator } = parsed;
-			return done(formatLongDate(addDuration(base, durationVal, durationUnit, operator)));
+			const date = addDuration(base, durationVal, durationUnit, operator);
+			if (Number.isNaN(date.getTime())) return { ok: false, error: 'That date is out of range' };
+			return done(formatLongDate(date));
 		}
 		case 'difference': {
 			const start = resolveDate(parsed.startDate);
@@ -298,10 +334,12 @@ function evaluateDateMath(parsed: DateMathParsed): EvalResult {
 			if (parsed.roll && start > end) {
 				const [date, text, step] =
 					parsed.roll === 'forward' ? [end, parsed.endDate, 1] : [start, parsed.startDate, -1];
-				if (!/\d{4}|today|tomorrow|yesterday/i.test(text))
+				if (!/\d{4}|today|tomorrow|yesterday|next|last/i.test(text))
 					date.setFullYear(date.getFullYear() + step);
 			}
-			return done(diffDaysLabel(start, end));
+			if (!parsed.working) return done(diffDaysLabel(start, end));
+			const label = diffWorkdaysLabel(start, end, !!parsed.roll);
+			return breakdown(label, [{ value: label, unit: 'Monday to Friday, holidays not excluded' }]);
 		}
 	}
 }
@@ -358,6 +396,66 @@ function evaluateGst(p: GstParsed, notation: Notation, precision: number): EvalR
 	]);
 }
 
+function evaluateClockDiff(p: ClockDiffParsed): EvalResult {
+	const minutes = clockDiffMinutes(p.start, p.end)!;
+	const label = durationLabel(minutes);
+	return breakdown(label, [
+		{ value: label, ...(p.end < p.start ? { unit: 'ends the next day' } : {}) },
+		{ value: String(+(minutes / 60).toFixed(2)), unit: 'hours' },
+		{ value: String(minutes), unit: 'minutes' }
+	]);
+}
+
+function evaluateMoney(p: MoneyParsed, notation: Notation, precision: number): EvalResult {
+	const amount = (n: number) => formatAmount(n, notation, precision);
+	if (p.kind === 'split') {
+		if (!p.people) return { ok: false, error: "Can't split between nobody" };
+		const share = amount(p.amount / p.people);
+		return breakdown(share, [
+			{ value: share, unit: `each, between ${p.people}` },
+			{ value: amount(p.amount), unit: 'total' }
+		]);
+	}
+	if (p.kind === 'tip') {
+		const tip = (p.amount * p.rate) / 100;
+		const total = amount(p.amount + tip);
+		return breakdown(total, [
+			{ value: total, unit: 'total' },
+			{ value: amount(tip), unit: `${p.rate}% tip` }
+		]);
+	}
+	if (p.months < 1 || p.months > 1200)
+		return { ok: false, error: 'The term must be from 1 month to 100 years' };
+	const term = `${p.months} months at ${p.rate}% a year`;
+	if (p.op === 'emi') {
+		const monthly = emi(p.amount, p.rate, p.months);
+		const value = amount(monthly);
+		return breakdown(value, [
+			{ value, unit: `a month, ${term}` },
+			{ value: amount(monthly * p.months - p.amount), unit: 'interest' },
+			{ value: amount(monthly * p.months), unit: 'total repaid' }
+		]);
+	}
+	const final = sipValue(p.amount, p.rate, p.months);
+	const value = amount(final);
+	return breakdown(value, [
+		{ value, unit: `after ${term}, if the return holds` },
+		{ value: amount(p.amount * p.months), unit: 'invested' },
+		{ value: amount(final - p.amount * p.months), unit: 'returns' }
+	]);
+}
+
+function evaluateBmi({ kg, metres }: BmiParsed): EvalResult {
+	if (!kg || !metres) return { ok: false, error: 'BMI needs a weight and a height above zero' };
+	const bmi = kg / metres ** 2;
+	const value = bmi.toFixed(1);
+	const weightAt = (b: number) => (b * metres ** 2).toFixed(1);
+	return breakdown(value, [
+		{ value, unit: `BMI, ${bmiBand(bmi)} (WHO adult range)` },
+		{ value: `${weightAt(18.5)}–${weightAt(24.9)}`, unit: 'kg is healthy at this height' }
+	]);
+}
+
 function evaluateTime(p: TimeParsed, now: Date): EvalResult {
 	const from = p.from ?? localZone();
 	const to = p.to ?? localZone();
@@ -365,7 +463,13 @@ function evaluateTime(p: TimeParsed, now: Date): EvalResult {
 	if (p.time) {
 		// the given clock time on today's date in the source zone
 		const today = zonedParts(now, from.id);
-		const wall = Date.UTC(today.year, today.month - 1, today.day, p.time.hour, p.time.minute);
+		const wall = Date.UTC(
+			today.year,
+			today.month - 1,
+			today.day + (p.dayOffset ?? 0),
+			p.time.hour,
+			p.time.minute
+		);
 		instant = zonedToUtc(wall, from.id);
 	}
 	const rows = [to, from].map(({ id, label }) => {

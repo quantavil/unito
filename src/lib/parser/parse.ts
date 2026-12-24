@@ -10,15 +10,20 @@ import {
 import { fromRoman } from '../numerals/numerals.ts';
 import type { DurationUnit } from '../date/datemath.ts';
 import {
+	detectBmi,
 	detectGst,
+	detectMoney,
 	detectPercent,
 	detectTime,
+	type BmiParsed,
+	type ClockDiffParsed,
 	type GstParsed,
+	type MoneyParsed,
 	type PercentParsed,
 	type TimeParsed
 } from './phrases.ts';
 
-export type { GstParsed, PercentParsed, TimeParsed };
+export type { BmiParsed, ClockDiffParsed, GstParsed, MoneyParsed, PercentParsed, TimeParsed };
 export type BaseTarget = 'dec' | 'hex' | 'bin' | 'oct';
 
 export interface FastConvert {
@@ -42,7 +47,10 @@ export type DateMathParsed = { kind: 'date_math' } & (
 			endDate: string;
 			/** "days until/since": a year-less date rolls to the next/previous year */
 			roll?: 'forward' | 'back';
+			/** count Monday to Friday only */
+			working?: true;
 	  }
+	| { subkind: 'age'; birthDate: string }
 	| { subkind: 'weekday'; targetDate: string }
 );
 
@@ -63,7 +71,10 @@ export type Parsed =
 	| DateMathParsed
 	| PercentParsed
 	| GstParsed
-	| TimeParsed;
+	| MoneyParsed
+	| BmiParsed
+	| TimeParsed
+	| ClockDiffParsed;
 
 const NUMBER_RE = /^-?[\d,]*\.?\d+(e-?\d+)?$/i;
 const ARITH_RE = /^[\d\s.,+\-*/^()eE%]+$/;
@@ -132,6 +143,23 @@ function expandPercentages(s: string): string {
 	return res;
 }
 
+/** "half of 300", "double 45 kg" -> plain arithmetic, leaving any "to X" target alone. */
+function expandFractionWords(s: string): string {
+	const factors: Record<string, string> = {
+		half: '/ 2',
+		third: '/ 3',
+		quarter: '/ 4',
+		double: '* 2',
+		twice: '* 2',
+		triple: '* 3'
+	};
+	return s.replace(
+		/^\s*(?:(?:a\s+|one\s+)?(half|third|quarter)\s+of|(double|twice|triple))\s+(\d.*?)(?=\s+(?:to|in|as)\b|$)/i,
+		(_, part: string | undefined, times: string | undefined, rest: string) =>
+			`(${rest}) ${factors[(part ?? times)!.toLowerCase()]}`
+	);
+}
+
 /** Every reading of the unit at the end of `expr` ("12 pt" is a pint or a point). */
 function findSourceUnits(expr: string): UnitRef[] {
 	const lastWord = expr.trim().split(/\s+/).at(-1);
@@ -166,16 +194,22 @@ export function parse(raw: string): Parsed {
 		.replace(/\s+/g, ' ')
 		.trim()
 		.replace(/\s*[?=]+$/, '');
-	const idiom = detectTime(sentence) ?? detectGst(sentence) ?? detectPercent(sentence);
+	const idiom =
+		detectTime(sentence) ??
+		detectGst(sentence) ??
+		detectPercent(sentence) ??
+		detectMoney(sentence) ??
+		detectBmi(expandFeetInches(sentence));
 	if (idiom) return idiom;
 
 	let q = expandFeetInches(arrows);
 	q = expandPercentages(q);
 	q = expandScaleWords(q).replace(/\s+/g, ' ').trim();
+	q = expandFractionWords(q);
 
 	if (!q) return { kind: 'empty' };
 
-	const dateMath = detectDateMath(q);
+	const dateMath = detectAge(q) ?? detectDateMath(q);
 	if (dateMath) return dateMath;
 
 	const base = detectBase(q);
@@ -353,10 +387,11 @@ function detectNumeral(q: string): Parsed | null {
 	};
 }
 
-const DATE_KEYWORD_RE = /^(today|tomorrow|yesterday)$/i;
+const DATE_KEYWORD_RE =
+	/^(today|tomorrow|yesterday|(next|last) (mon|tues|wednes|thurs|fri|satur|sun)day)$/i;
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const WORD_DATE_RE = /^(?:\d{1,2}\s+[a-z]{3,9}(?:\s+\d{4})?|[a-z]{3,9}\s+\d{1,2}(?:,?\s+\d{4})?)$/i;
-const DURATION_RE = /^(\d+)\s*(days?|weeks?|wks?|months?|years?|yrs?)$/i;
+const DURATION_RE = /^(\d+)\s*((?:(?:working|business) )?days?|weeks?|wks?|months?|years?|yrs?)$/i;
 
 function isDateString(s: string): boolean {
 	const clean = s.trim().toLowerCase();
@@ -367,32 +402,49 @@ function isDateString(s: string): boolean {
 
 function normalizeDurationUnit(u: string): DurationUnit {
 	const clean = u.toLowerCase();
+	if (/^(working|business)/.test(clean)) return 'workday';
 	if (clean.startsWith('day')) return 'day';
 	if (clean.startsWith('week') || clean.startsWith('wk')) return 'week';
 	if (clean.startsWith('month')) return 'month';
 	return 'year';
 }
 
-/** "days until 25 dec", "days since 2026-01-01", "days between A and B". */
+/** "days until 25 dec", "days since 2026-01-01", "working days between A and B". */
 function detectDayCount(q: string): DateMathParsed | null {
-	const between = q.match(/^(?:how many )?days between (.+?) and (.+)$/i);
-	if (between && isDateString(between[1]) && isDateString(between[2]))
-		return {
-			kind: 'date_math',
-			subkind: 'difference',
-			startDate: between[1],
-			endDate: between[2]
-		};
-	const m = q.match(/^(?:how many )?days (until|till|since) (.+)$/i);
-	if (!m || !isDateString(m[2])) return null;
-	const since = m[1].toLowerCase() === 'since';
+	const head = String.raw`^(?:how many )?((?:working|business) )?days `;
+	const between = q.match(new RegExp(`${head}(?:between (.+?) and (.+)|from (.+?) to (.+))$`, 'i'));
+	if (between) {
+		const [, work, a, b, c, d] = between;
+		const [startDate, endDate] = [a ?? c, b ?? d];
+		if (isDateString(startDate) && isDateString(endDate))
+			return {
+				kind: 'date_math',
+				subkind: 'difference',
+				startDate,
+				endDate,
+				...(work ? { working: true } : {})
+			};
+	}
+	const m = q.match(new RegExp(`${head}(until|till|since) (.+)$`, 'i'));
+	if (!m || !isDateString(m[3])) return null;
+	const since = m[2].toLowerCase() === 'since';
 	return {
 		kind: 'date_math',
 		subkind: 'difference',
-		startDate: since ? m[2] : 'today',
-		endDate: since ? 'today' : m[2],
-		roll: since ? 'back' : 'forward'
+		startDate: since ? m[3] : 'today',
+		endDate: since ? 'today' : m[3],
+		roll: since ? 'back' : 'forward',
+		...(m[1] ? { working: true } : {})
 	};
+}
+
+/** "age 1995-03-12", "born on 12 march 1995". */
+function detectAge(q: string): Parsed | null {
+	const birthDate = q.match(/^(?:age(?: of)?|born(?: on)?|dob) (.+)$/i)?.[1];
+	if (!birthDate || !isDateString(birthDate)) return null;
+	return /\d{4}/.test(birthDate)
+		? { kind: 'date_math', subkind: 'age', birthDate }
+		: { kind: 'error', message: 'Age needs a birth date with its year, e.g. age 1995-03-12' };
 }
 
 function detectDateMath(q: string): DateMathParsed | null {

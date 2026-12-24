@@ -3,6 +3,7 @@
 		addDuration,
 		clockDiffMinutes,
 		diffDaysLabel,
+		diffWorkdaysLabel,
 		durationLabel,
 		formatLongDate,
 		resolveDate,
@@ -23,8 +24,9 @@
 	const durationResult = $derived.by(() => {
 		const d1 = resolveDate(startStr);
 		const d2 = resolveDate(endStr);
-		if (!d1 || !d2) return 'Pick two dates';
-		return diffDaysLabel(d1, d2);
+		if (!d1 || !d2) return { text: 'Pick two dates', detail: '' };
+		const detail = `${diffWorkdaysLabel(d1, d2)}, Monday to Friday, both dates counted`;
+		return { text: diffDaysLabel(d1, d2), detail };
 	});
 
 	// State for clock-time difference
@@ -160,7 +162,7 @@
 				<input class="field" type="date" bind:value={endStr} />
 			</label>
 		</div>
-		{@render answer(durationResult)}
+		{@render answer(durationResult.text, durationResult.detail)}
 	</section>
 
 	<section aria-labelledby="d-diff">
@@ -200,6 +202,7 @@
 				<span>Unit</span>
 				<select class="field" bind:value={offsetUnit}>
 					<option value="day">Days</option>
+					<option value="workday">Working days</option>
 					<option value="week">Weeks</option>
 					<option value="month">Months</option>
 					<option value="year">Years</option>

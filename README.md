@@ -22,6 +22,10 @@ Live: <https://unito.pages.dev>
 | Dates                   | `today + 45 days`, `2026-07-18 to 2026-09-01`, `days until 1 jan`, `days between 2026-01-01 and 2026-03-01`      |
 | Numbers                 | `255 to hex, bin, oct`, `0xff to dec`, `1234 to words`, `2026 to roman`, `2500000 to crore`, `0.375 to fraction` |
 | Arithmetic              | `1250 * 1.08`, `sqrt(16)`, `sin(45 deg) + 2^3`                                                                   |
+| Time difference         | `9am to 5:30pm`, `from 22:00 till 06:00`                                                                         |
+| Working days and age    | `working days between 1 jan and 31 jan`, `today + 10 working days`, `age 1995-03-12`                             |
+| Loans and bills         | `emi 5 lakh at 9% for 5 years`, `sip 5000 at 12% for 10 years`, `1200 split 4`, `10% tip on 850`                 |
+| Everyday phrases        | `half of 300`, `next friday`, `3pm tomorrow ist to pst`, `bmi 70 kg 175 cm`                                      |
 
 Time-zone abbreviations follow the region, including daylight saving (`pst` in
 July is Pacific Daylight Time). `ist` means India and `cst` means US Central.

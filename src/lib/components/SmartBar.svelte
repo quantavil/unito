@@ -129,7 +129,19 @@
 			: query.trim()
 	);
 
-	let equation = $derived(!['percent', 'gst', 'time', 'date_math'].includes(parsed.kind));
+	// whole-sentence questions, where "=" would read oddly
+	const SENTENCES = [
+		'percent',
+		'gst',
+		'time',
+		'clock_diff',
+		'date_math',
+		'loan',
+		'split',
+		'tip',
+		'bmi'
+	];
+	let equation = $derived(!SENTENCES.includes(parsed.kind));
 
 	let announcement = $derived.by(() => {
 		if (!result) return '';

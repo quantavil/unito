@@ -8,8 +8,8 @@ Smart unit and currency converter and unit-aware calculator. SvelteKit 3, TypeSc
 src/lib/
   components/, ui/  Svelte UI
   registry/         categories and units (data.ts), findUnit/findUnits/findUnitPair/convert
-  parser/           parse.ts classifies input; phrases.ts holds percent, GST and time sentences
-  engine/           evaluateParsed; mathUnits.ts derives extra mathjs units from the registry
+  parser/           parse.ts classifies input; phrases.ts holds percent, GST, money, BMI and time sentences
+  engine/           evaluateParsed; calculators.ts (EMI, SIP, BMI); mathUnits.ts derives extra mathjs units from the registry
   date/             datemath.ts (dates), timezone.ts (zone table, DST-safe conversion)
   currency/         rate sources, cache, bundled fallback snapshot
   stores/           persisted stores; storage.ts reads and migrates JSON keys

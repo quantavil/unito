@@ -35,7 +35,11 @@
 			items: [
 				['Live rates', '100 usd to eur'],
 				['Lakh and crore', '2 lakh inr to usd'],
-				['Uppercase for clashes', '500 ALL to USD']
+				['Uppercase for clashes', '500 ALL to USD'],
+				['Loan instalment', 'emi 5 lakh at 9% for 5 years'],
+				['Monthly investing', 'sip 5000 at 12% for 10 years'],
+				['Split a bill', '1200 split 4'],
+				['Tip', '10% tip on 850']
 			]
 		},
 		{
@@ -61,7 +65,8 @@
 				['Between zones', '3pm ist to pst'],
 				['By city', 'noon london to new york'],
 				['24-hour clock', '15:00 to utc'],
-				['Time now', 'now in tokyo']
+				['Time now', 'now in tokyo'],
+				['Time difference', '9am to 5:30pm']
 			]
 		},
 		{
@@ -70,7 +75,10 @@
 				['Add time', 'today + 90 days'],
 				['Countdown', 'days until 1 jan'],
 				['Days since', 'days since 25 dec'],
-				['Weekday', '2027-01-26']
+				['Weekday', '2027-01-26'],
+				['Coming weekday', 'next friday'],
+				['Working days', 'today + 10 working days'],
+				['Age', 'age 1995-03-12']
 			]
 		},
 		{
@@ -87,7 +95,9 @@
 			items: [
 				['Arithmetic', '1200 * 1.15'],
 				['Unit maths', '100 km / 2 h to mph'],
-				['Functions', 'sin(45 deg) + 2^3']
+				['Functions', 'sin(45 deg) + 2^3'],
+				['In words', 'half of 300'],
+				['Body mass index', 'bmi 70 kg 175 cm']
 			]
 		}
 	];
