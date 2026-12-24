@@ -1,5 +1,5 @@
 import { categories, convert, findUnit, findUnits } from '../registry/index.ts';
-import { formatNumber, type Notation } from '../format.ts';
+import { formatAmount, formatNumber, type Notation } from '../format.ts';
 import type {
 	BaseTarget,
 	BmiParsed,
@@ -342,14 +342,6 @@ function evaluateDateMath(parsed: DateMathParsed): EvalResult {
 			return breakdown(label, [{ value: label, unit: 'Monday to Friday, holidays not excluded' }]);
 		}
 	}
-}
-
-/** Money-style rounding: two decimals, without the significant-digit cut. */
-function formatAmount(n: number, notation: Notation, precision: number): string {
-	if (notation === 'scientific' || notation === 'engineering')
-		return formatNumber(n, notation, precision);
-	const rounded = Math.round((n + Number.EPSILON) * 100) / 100;
-	return formatNumber(rounded, notation === 'fraction' ? 'auto' : notation, 15);
 }
 
 /** A headline value (what gets copied) with a labelled breakdown below it. */

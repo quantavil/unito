@@ -48,6 +48,14 @@ export function formatNumber(n: number, notation: Notation = 'auto', sig = 6): s
 	}
 }
 
+/** Money-style rounding: two decimals, without the significant-digit cut. */
+export function formatAmount(n: number, notation: Notation, precision: number): string {
+	if (notation === 'scientific' || notation === 'engineering')
+		return formatNumber(n, notation, precision);
+	const rounded = Math.round((n + Number.EPSILON) * 100) / 100;
+	return formatNumber(rounded, notation === 'fraction' ? 'auto' : notation, 15);
+}
+
 /**
  * Closest fraction to `x` (0 <= x < 1) with denominator <= maxDen, from the
  * convergents of its continued-fraction expansion.

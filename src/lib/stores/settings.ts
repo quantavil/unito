@@ -9,7 +9,9 @@ export const PANEL_TABS = [
 	{ id: 'bases', label: 'Bases' },
 	{ id: 'numerals', label: 'Numerals' },
 	{ id: 'encode', label: 'Encode' },
-	{ id: 'date', label: 'Date' }
+	{ id: 'date', label: 'Date' },
+	{ id: 'money', label: 'Money' },
+	{ id: 'bmi', label: 'BMI' }
 ];
 
 const TAB_IDS = new Set([...categoryList.map((c) => c.id), ...PANEL_TABS.map((t) => t.id)]);

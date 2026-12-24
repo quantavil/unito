@@ -11,6 +11,8 @@
 	import BasesPanel from '#lib/components/BasesPanel.svelte';
 	import NumeralsPanel from '#lib/components/NumeralsPanel.svelte';
 	import EncodePanel from '#lib/components/EncodePanel.svelte';
+	import MoneyPanel from '#lib/components/MoneyPanel.svelte';
+	import BmiPanel from '#lib/components/BmiPanel.svelte';
 	import HelpModal from '#lib/components/HelpModal.svelte';
 	import HistoryPanel from '#lib/components/HistoryPanel.svelte';
 	import InstallButton from '#lib/components/InstallButton.svelte';
@@ -37,7 +39,9 @@
 		bases: 'Decimal, hex, binary and octal. Edit any one.',
 		numerals: 'Digits, Roman numerals and words, both ways.',
 		encode: 'Text, Base64, URL and hex, Unicode safe.',
-		date: 'Durations, date sums, time zones and timestamps.'
+		date: 'Durations, age, working days, time zones and timestamps.',
+		money: 'Loan EMI, monthly investing and splitting a bill.',
+		bmi: 'Body mass index from height and weight.'
 	};
 
 	function step(by: number) {
@@ -170,6 +174,10 @@
 				<NumeralsPanel />
 			{:else if $activeCategory === 'encode'}
 				<EncodePanel />
+			{:else if $activeCategory === 'money'}
+				<MoneyPanel />
+			{:else if $activeCategory === 'bmi'}
+				<BmiPanel />
 			{:else if category}
 				{#key $activeCategory}
 					<UnitGrid categoryId={$activeCategory} />

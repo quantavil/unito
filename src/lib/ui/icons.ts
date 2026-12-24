@@ -55,6 +55,10 @@ export const ICONS: Record<string, string> = {
 	encode: 'M8.500 7 3.500 12l5 5M15.500 7l5 5-5 5M13.500 5l-3 14',
 	date: 'M5 6h14v14H5zM5 10.500h14M8.500 3.500V7M15.500 3.500V7',
 
+	money:
+		'M3 7h18v10H3zM12 9.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5ZM6 10.500v3M18 10.500v3',
+	bmi: 'M12 3.500a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM6.500 10h11M12 10v5M12 15l-3 5.500M12 15l3 5.500',
+
 	// fallback for any category added to the registry without an icon of its own
 	unit: 'M12 3.500 20.500 12 12 20.500 3.500 12zM9 12h6'
 };

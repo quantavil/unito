@@ -1,6 +1,7 @@
 <script lang="ts">
 	import {
 		addDuration,
+		ageBetween,
 		clockDiffMinutes,
 		diffDaysLabel,
 		diffWorkdaysLabel,
@@ -10,8 +11,7 @@
 		type DurationUnit
 	} from '#lib/date/datemath.ts';
 	import { zonedToUtc, zoneOffset } from '#lib/date/timezone.ts';
-	import { copyWithToast } from '#lib/clipboard.ts';
-	import Icon from '#lib/ui/Icon.svelte';
+	import ToolCard from './ToolCard.svelte';
 
 	// local calendar date and time; toISOString alone would give the UTC day
 	const localIso = (ms: number) =>
@@ -54,6 +54,17 @@
 		const base = resolveDate(baseStr);
 		if (!base || !Number.isFinite(offsetVal)) return 'Pick a date and an amount';
 		return formatLongDate(addDuration(base, offsetVal, offsetUnit, offsetOp));
+	});
+
+	// State for age calculator; no sample date, a made-up birthday reads as a real one
+	let birthStr = $state('');
+
+	const ageResult = $derived.by(() => {
+		const birth = resolveDate(birthStr);
+		if (!birth) return { text: 'Pick a birth date', detail: '' };
+		const age = ageBetween(birth, resolveDate('today')!);
+		if (!age) return { text: 'That birth date is in the future', detail: '' };
+		return { text: age.label, detail: `${age.totalDays.toLocaleString('en-US')} days in total` };
 	});
 
 	// State for epoch converter. Both directions use UTC so the displayed string
@@ -132,131 +143,107 @@
 	});
 </script>
 
-{#snippet answer(text: string, detail = '')}
-	<div class="answer">
-		<output>
-			{text}
-			{#if detail}<small>{detail}</small>{/if}
-		</output>
-		<button
-			class="btn ghost icon"
-			title="Copy"
-			aria-label="Copy {text}"
-			onclick={() => void copyWithToast(text)}
-		>
-			<Icon name="copy" size={16} />
-		</button>
-	</div>
-{/snippet}
-
 <div class="date-panel">
-	<section aria-labelledby="d-between">
-		<h3 id="d-between">Time between dates</h3>
-		<div class="row">
-			<label>
-				<span>From</span>
-				<input class="field" type="date" bind:value={startStr} />
-			</label>
-			<label>
-				<span>To</span>
-				<input class="field" type="date" bind:value={endStr} />
-			</label>
-		</div>
-		{@render answer(durationResult.text, durationResult.detail)}
-	</section>
+	<ToolCard
+		id="d-between"
+		title="Time between dates"
+		answer={durationResult.text}
+		detail={durationResult.detail}
+	>
+		<label>
+			<span>From</span>
+			<input class="field" type="date" bind:value={startStr} />
+		</label>
+		<label>
+			<span>To</span>
+			<input class="field" type="date" bind:value={endStr} />
+		</label>
+	</ToolCard>
 
-	<section aria-labelledby="d-diff">
-		<h3 id="d-diff">Time difference</h3>
-		<div class="row">
-			<label>
-				<span>Start time</span>
-				<input class="field" type="time" bind:value={fromTime} />
-			</label>
-			<label>
-				<span>End time</span>
-				<input class="field" type="time" bind:value={toTime} />
-			</label>
-		</div>
-		{@render answer(timeDiff.text, timeDiff.detail)}
-	</section>
+	<ToolCard id="d-diff" title="Time difference" answer={timeDiff.text} detail={timeDiff.detail}>
+		<label>
+			<span>Start time</span>
+			<input class="field" type="time" bind:value={fromTime} />
+		</label>
+		<label>
+			<span>End time</span>
+			<input class="field" type="time" bind:value={toTime} />
+		</label>
+	</ToolCard>
 
-	<section aria-labelledby="d-add">
-		<h3 id="d-add">Add or subtract time</h3>
-		<div class="row">
-			<label class="wide">
-				<span>Start date</span>
-				<input class="field" type="date" bind:value={baseStr} />
-			</label>
-			<label>
-				<span>Operation</span>
-				<select class="field" bind:value={offsetOp}>
-					<option value="+">Add</option>
-					<option value="-">Subtract</option>
-				</select>
-			</label>
-			<label>
-				<span>Amount</span>
-				<input class="field" type="number" min="0" inputmode="numeric" bind:value={offsetVal} />
-			</label>
-			<label>
-				<span>Unit</span>
-				<select class="field" bind:value={offsetUnit}>
-					<option value="day">Days</option>
-					<option value="workday">Working days</option>
-					<option value="week">Weeks</option>
-					<option value="month">Months</option>
-					<option value="year">Years</option>
-				</select>
-			</label>
-		</div>
-		{@render answer(arithmeticResult)}
-	</section>
+	<ToolCard id="d-age" title="Age" answer={ageResult.text} detail={ageResult.detail}>
+		<label>
+			<span>Birth date</span>
+			<input class="field" type="date" bind:value={birthStr} />
+		</label>
+	</ToolCard>
 
-	<section aria-labelledby="d-zone">
-		<h3 id="d-zone">Time zones</h3>
-		<div class="row">
-			<label class="wide">
-				<span>Date and time</span>
-				<input class="field" type="datetime-local" bind:value={tzSourceStr} />
-			</label>
-			<label>
-				<span>From zone</span>
-				<select class="field" bind:value={tzSource}>
-					{#each MAJOR_TIMEZONES as tz (tz.id)}
-						<option value={tz.id}>{tz.label}</option>
-					{/each}
-				</select>
-			</label>
-			<label>
-				<span>To zone</span>
-				<select class="field" bind:value={tzTarget}>
-					{#each MAJOR_TIMEZONES as tz (tz.id)}
-						<option value={tz.id}>{tz.label}</option>
-					{/each}
-				</select>
-			</label>
-		</div>
-		{@render answer(tzResult.text, tzResult.detail)}
-	</section>
+	<ToolCard id="d-add" title="Add or subtract time" answer={arithmeticResult}>
+		<label class="wide">
+			<span>Start date</span>
+			<input class="field" type="date" bind:value={baseStr} />
+		</label>
+		<label>
+			<span>Operation</span>
+			<select class="field" bind:value={offsetOp}>
+				<option value="+">Add</option>
+				<option value="-">Subtract</option>
+			</select>
+		</label>
+		<label>
+			<span>Amount</span>
+			<input class="field" type="number" min="0" inputmode="numeric" bind:value={offsetVal} />
+		</label>
+		<label>
+			<span>Unit</span>
+			<select class="field" bind:value={offsetUnit}>
+				<option value="day">Days</option>
+				<option value="workday">Working days</option>
+				<option value="week">Weeks</option>
+				<option value="month">Months</option>
+				<option value="year">Years</option>
+			</select>
+		</label>
+	</ToolCard>
 
-	<section aria-labelledby="d-epoch">
-		<h3 id="d-epoch">Unix timestamp</h3>
-		<div class="row">
-			<label>
-				<span>Seconds since 1970</span>
-				<input
-					class="field mono"
-					inputmode="numeric"
-					value={timestampStr}
-					oninput={onTimestampInput}
-				/>
-			</label>
-			<label>
-				<span>Date and time (UTC)</span>
-				<input class="field mono" value={calendarStr} oninput={onCalendarInput} />
-			</label>
-		</div>
-	</section>
+	<ToolCard id="d-zone" title="Time zones" answer={tzResult.text} detail={tzResult.detail}>
+		<label class="wide">
+			<span>Date and time</span>
+			<input class="field" type="datetime-local" bind:value={tzSourceStr} />
+		</label>
+		<label>
+			<span>From zone</span>
+			<select class="field" bind:value={tzSource}>
+				{#each MAJOR_TIMEZONES as tz (tz.id)}
+					<option value={tz.id}>{tz.label}</option>
+				{/each}
+			</select>
+		</label>
+		<label>
+			<span>To zone</span>
+			<select class="field" bind:value={tzTarget}>
+				{#each MAJOR_TIMEZONES as tz (tz.id)}
+					<option value={tz.id}>{tz.label}</option>
+				{/each}
+			</select>
+		</label>
+	</ToolCard>
+
+	<ToolCard id="d-epoch" title="Unix timestamp">
+		<label>
+			<span>Seconds since 1970</span>
+			<input
+				class="field mono"
+				inputmode="numeric"
+				value={timestampStr}
+				oninput={onTimestampInput}
+			/>
+		</label>
+		<label>
+			<span>Date and time (UTC)</span>
+			<input class="field mono" value={calendarStr} oninput={onCalendarInput} />
+		</label>
+	</ToolCard>
 </div>
 
 <style>
@@ -264,64 +251,7 @@
 		display: grid;
 		gap: var(--s-3);
 	}
-	section {
-		container-type: inline-size;
-		padding: var(--s-4);
-		border: 1px solid var(--line);
-		border-radius: var(--r-3);
-		background: var(--surface);
-	}
-	h3 {
-		margin-bottom: var(--s-3);
-		font-size: var(--text-m);
-		font-weight: 600;
-	}
-	.row {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
-		gap: var(--s-3);
-	}
-	@container (width >= 36rem) {
-		.wide {
-			grid-column: span 2;
-		}
-	}
-	label {
-		display: grid;
-		gap: var(--s-1);
-		min-width: 0;
-		color: var(--ink-2);
-		font-size: var(--text-xs);
-		font-weight: 550;
-	}
-	label .field {
-		color: var(--ink);
-	}
 	.mono {
 		font-family: var(--mono);
-	}
-	.answer {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--s-3);
-		margin-top: var(--s-4);
-		padding-top: var(--s-3);
-		border-top: 1px solid var(--line);
-	}
-	output {
-		min-width: 0;
-		font-size: var(--text-xl);
-		font-weight: 600;
-		line-height: 1.3;
-		letter-spacing: -0.01em;
-		text-wrap: balance;
-	}
-	small {
-		display: block;
-		color: var(--ink-2);
-		font-size: var(--text-s);
-		font-weight: 450;
-		letter-spacing: normal;
 	}
 </style>

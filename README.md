@@ -39,7 +39,8 @@ pint unless the other side of the conversion is a CSS or length unit.
   flow rate, typography and Indian regional units (bigha, tola, ratti, maund, gaj).
 - Live currency from keyless APIs with a 6 s timeout, two fallback endpoints, a
   24-hour cache and a bundled offline snapshot. Stale rates are flagged.
-- Panels for number bases, numerals, text encodings and dates.
+- Sections for dates and age, money (EMI, SIP, bill splitting), BMI, number
+  bases, numerals and text encodings.
 - Notation: auto, decimal, fraction, Indian, scientific, engineering; 2 to 10
   significant digits.
 - Keyboard-first, with history, pinned units and light/dark themes.

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { activeCategory } from '#lib/stores/settings.ts';
 	import Icon from '#lib/ui/Icon.svelte';
 
 	let {
@@ -102,6 +103,16 @@
 		}
 	];
 
+	const sections: [id: string, name: string, does: string][] = [
+		['length', 'Unit categories', 'Type in any box and every other unit updates'],
+		['date', 'Date', 'Days between, time difference, age, working days, time zones'],
+		['money', 'Money', 'Loan EMI, SIP returns, split a bill with a tip'],
+		['bmi', 'BMI', 'Body mass index and healthy weight range'],
+		['numerals', 'Numerals', 'Indian and English words, Roman numerals'],
+		['bases', 'Bases', 'Decimal, hex, binary, octal'],
+		['encode', 'Encode', 'Text, Base64, URL and hex']
+	];
+
 	const keys: [keys: string[], action: string][] = [
 		[['/'], 'Jump to the smart bar (also Ctrl or ⌘ + K)'],
 		[['↑', '↓'], 'Move through unit suggestions'],
@@ -132,8 +143,36 @@
 
 		<div class="modal-body">
 			<p class="intro">
-				Write what you want in the bar, the way you would say it. Pick an example to try it. Typing
-				anywhere on the page goes straight to the bar.
+				There are two ways to use Unito: open a section and fill in its boxes, or write what you
+				want in the bar, the way you would say it.
+			</p>
+
+			<section class="sections">
+				<h3>Sections</h3>
+				<p class="intro">
+					Pick one from the list on the left, or from the Categories button on a small screen.
+				</p>
+				<ul>
+					{#each sections as [id, name, does] (id)}
+						<li>
+							<button
+								class="ex-code"
+								onclick={() => {
+									activeCategory.set(id);
+									isOpen = false;
+								}}
+							>
+								<strong>{name}</strong>
+								<span>{does}</span>
+							</button>
+						</li>
+					{/each}
+				</ul>
+			</section>
+
+			<h3 class="bar-title">Type it in the bar</h3>
+			<p class="intro">
+				Pick an example to try it. Typing anywhere on the page goes straight to the bar.
 			</p>
 
 			<div class="examples">
@@ -278,6 +317,20 @@
 	}
 	.keys {
 		margin: var(--s-2) 0 0;
+	}
+	.sections {
+		margin-top: var(--s-4);
+	}
+	.sections ul {
+		margin-top: var(--s-2);
+	}
+	.sections strong {
+		font-size: var(--text-s);
+		font-weight: 600;
+		white-space: nowrap;
+	}
+	.bar-title {
+		margin-top: var(--s-2);
 	}
 	dl {
 		display: grid;
