@@ -36,7 +36,9 @@
 			`${(+(minutes / 60).toFixed(2)).toLocaleString('en-US')} hours`,
 			`${minutes.toLocaleString('en-US')} minutes`,
 			...(fromDate === toDate ? [] : [`${diffWorkdaysLabel(d1, d2)} (Mon–Fri, both ends)`])
-		].join(' · ');
+		]
+			.map((part) => part.replaceAll(' ', '\u00a0'))
+			.join(' · ');
 		return { text: gapLabel(minutes), detail };
 	});
 
@@ -47,7 +49,7 @@
 		['months', 'Months'],
 		['weeks', 'Weeks'],
 		['days', 'Days'],
-		['workdays', 'Working days'],
+		['workdays', 'Work days'],
 		['hours', 'Hours'],
 		['minutes', 'Minutes']
 	];
@@ -55,6 +57,10 @@
 	let baseDate = $state(today);
 	let baseTime = $state(now);
 	let offsetOp = $state<'+' | '-'>('+');
+	const OPS = [
+		['+', 'Add'],
+		['-', 'Subtract']
+	] as const;
 	// a number input binds null while it is empty
 	let amounts = $state<Partial<Record<Amount, number | null>>>({ hours: 5 });
 
@@ -67,9 +73,9 @@
 		const result = addSpan(day, span, offsetOp);
 		if (Number.isNaN(result.getTime())) return 'That date is out of range';
 		return result.toLocaleString('en-US', {
-			weekday: 'long',
+			weekday: 'short',
 			year: 'numeric',
-			month: 'long',
+			month: 'short',
 			day: 'numeric',
 			hour: 'numeric',
 			minute: '2-digit'
@@ -163,7 +169,7 @@
 	});
 </script>
 
-<div class="date-panel">
+<div class="toolgrid">
 	<ToolCard id="d-diff" title="Difference" answer={difference.text} detail={difference.detail}>
 		<div class="pair">
 			<label>
@@ -188,21 +194,23 @@
 	</ToolCard>
 
 	<ToolCard id="d-add" title="Add or subtract" answer={sum}>
-		<label>
-			<span>Start date</span>
-			<input class="field" type="date" bind:value={baseDate} />
-		</label>
-		<label>
-			<span>Start time</span>
-			<input class="field" type="time" bind:value={baseTime} />
-		</label>
-		<label>
-			<span>Operation</span>
-			<select class="field" bind:value={offsetOp}>
-				<option value="+">Add</option>
-				<option value="-">Subtract</option>
-			</select>
-		</label>
+		<div class="pair">
+			<label>
+				<span>Start date</span>
+				<input class="field" type="date" bind:value={baseDate} />
+			</label>
+			<label>
+				<span>Start time</span>
+				<input class="field" type="time" bind:value={baseTime} />
+			</label>
+		</div>
+		<div class="ops" role="group" aria-label="Operation">
+			{#each OPS as [op, label] (op)}
+				<button class="btn" aria-pressed={offsetOp === op} onclick={() => (offsetOp = op)}>
+					{label}
+				</button>
+			{/each}
+		</div>
 		<div class="amounts">
 			{#each AMOUNTS as [key, label] (key)}
 				<label>
@@ -232,26 +240,28 @@
 			<span>Date and time</span>
 			<input class="field" type="datetime-local" bind:value={tzSourceStr} />
 		</label>
-		<label>
-			<span>From zone</span>
-			<select class="field" bind:value={tzSource}>
-				{#each MAJOR_TIMEZONES as tz (tz.id)}
-					<option value={tz.id}>{tz.label}</option>
-				{/each}
-			</select>
-		</label>
-		<label>
-			<span>To zone</span>
-			<select class="field" bind:value={tzTarget}>
-				{#each MAJOR_TIMEZONES as tz (tz.id)}
-					<option value={tz.id}>{tz.label}</option>
-				{/each}
-			</select>
-		</label>
+		<div class="pair even">
+			<label>
+				<span>From zone</span>
+				<select class="field" bind:value={tzSource}>
+					{#each MAJOR_TIMEZONES as tz (tz.id)}
+						<option value={tz.id}>{tz.label}</option>
+					{/each}
+				</select>
+			</label>
+			<label>
+				<span>To zone</span>
+				<select class="field" bind:value={tzTarget}>
+					{#each MAJOR_TIMEZONES as tz (tz.id)}
+						<option value={tz.id}>{tz.label}</option>
+					{/each}
+				</select>
+			</label>
+		</div>
 	</ToolCard>
 
 	<ToolCard id="d-epoch" title="Unix timestamp">
-		<label>
+		<label class="wide">
 			<span>Seconds since 1970</span>
 			<input
 				class="field mono"
@@ -260,7 +270,7 @@
 				oninput={onTimestampInput}
 			/>
 		</label>
-		<label>
+		<label class="wide">
 			<span>Date and time (UTC)</span>
 			<input class="field mono" value={calendarStr} oninput={onCalendarInput} />
 		</label>
@@ -268,16 +278,6 @@
 </div>
 
 <style>
-	.date-panel {
-		display: grid;
-		gap: var(--s-3);
-		container-type: inline-size;
-	}
-	@container (width >= 46rem) {
-		.pair {
-			grid-column: span 2;
-		}
-	}
 	/* a date and its time stay together, the two ends side by side when there's room */
 	.pair {
 		display: grid;
@@ -285,11 +285,37 @@
 		grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
 		gap: var(--s-3);
 	}
+	/* two zone names need the same room */
+	.pair.even {
+		grid-column: 1 / -1;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
 	.amounts {
 		display: grid;
 		grid-column: 1 / -1;
-		grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr));
-		gap: var(--s-3);
+		grid-template-columns: repeat(auto-fill, minmax(4.25rem, 1fr));
+		align-items: end;
+		gap: var(--s-2);
+	}
+	.ops {
+		display: grid;
+		grid-column: 1 / -1;
+		grid-template-columns: 1fr 1fr;
+		gap: var(--s-2);
+	}
+	.ops .btn {
+		min-height: max(2.5rem, var(--control));
+	}
+	.ops .btn[aria-pressed='true'] {
+		border-color: var(--signal);
+		background: var(--signal-wash);
+		font-weight: 650;
+	}
+	@container (width >= 46rem) {
+		.pair,
+		.ops {
+			grid-column: span 2;
+		}
 	}
 	.mono {
 		font-family: var(--mono);

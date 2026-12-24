@@ -19,7 +19,12 @@
 	let tipRate = $state<Field>(0);
 	let people = $state<Field>(4);
 
-	let amount = $derived((n: number) => formatAmount(n, $notation, $precision));
+	// group thousands on screen: 1161695.38 is hard to read at a glance
+	let amount = $derived((n: number) => {
+		const text = formatAmount(n, $notation, $precision);
+		if ($notation !== 'auto' && $notation !== 'decimal') return text;
+		return Number(text).toLocaleString('en-US', { maximumFractionDigits: 2 });
+	});
 
 	const usable = (...values: Field[]) => values.every((v) => v !== null && v >= 0);
 	/** whole months in a term of 1 month to 100 years, else 0 */
@@ -80,7 +85,7 @@
 	</label>
 {/snippet}
 
-<div class="cards">
+<div class="toolgrid">
 	<ToolCard id="m-emi" title="Loan EMI" {...loanResult}>
 		{@render field('Loan amount', loan, (v) => (loan = v))}
 		{@render field('Interest, % a year', loanRate, (v) => (loanRate = v))}
@@ -99,10 +104,3 @@
 		{@render field('People', people, (v) => (people = v))}
 	</ToolCard>
 </div>
-
-<style>
-	.cards {
-		display: grid;
-		gap: var(--s-3);
-	}
-</style>

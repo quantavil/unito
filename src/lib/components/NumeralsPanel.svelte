@@ -66,7 +66,7 @@
 	</button>
 {/snippet}
 
-<div class="plate">
+<div class="plate pairs">
 	<div class={['cell', { source: sourceId === 'num' }]}>
 		<div class="cell-head">
 			<label class="cell-label" for="num-arabic">Number</label>

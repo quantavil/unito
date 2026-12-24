@@ -57,7 +57,7 @@
 	}
 </script>
 
-<div class="plate">
+<div class="plate pairs">
 	{#each Object.entries(BASES) as [id, base] (id)}
 		<div class={['cell', { source: sourceId === id }]}>
 			<div class="cell-head">

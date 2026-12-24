@@ -55,13 +55,12 @@
 	}
 	.row {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+		align-items: end;
 		gap: var(--s-3);
 	}
-	@container (width >= 36rem) {
-		.row :global(.wide) {
-			grid-column: span 2;
-		}
+	.row :global(.wide) {
+		grid-column: 1 / -1;
 	}
 	.row :global(label) {
 		display: grid;
@@ -98,5 +97,16 @@
 		font-size: var(--text-s);
 		font-weight: 450;
 		letter-spacing: normal;
+	}
+	@media (width < 40rem) {
+		section {
+			padding: var(--s-3);
+		}
+		.answer {
+			margin-top: var(--s-3);
+		}
+		output {
+			font-size: var(--text-l);
+		}
 	}
 </style>

@@ -215,7 +215,9 @@
 		align-items: center;
 		gap: var(--s-2) var(--s-3);
 		min-height: var(--topbar);
-		padding: var(--s-2) max(var(--s-4), env(safe-area-inset-left));
+		/* the brand and buttons line up with the columns below, however wide the screen */
+		padding: var(--s-2)
+			max(var(--s-4), env(safe-area-inset-left), (100% - var(--shell)) / 2 + var(--s-4));
 		border-bottom: 1px solid var(--line);
 		background: var(--surface);
 	}
@@ -245,7 +247,7 @@
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
 		width: 100%;
-		max-width: 92rem;
+		max-width: var(--shell);
 		margin-inline: auto;
 		padding-inline: var(--s-4);
 	}
@@ -268,6 +270,7 @@
 		margin-bottom: var(--s-3);
 	}
 	.workbench-head > div {
+		flex: 1;
 		min-width: 0;
 	}
 	.badge {
@@ -322,6 +325,9 @@
 	}
 
 	@media (width >= 56rem) {
+		.topbar {
+			padding-right: max(var(--s-5), (100% - var(--shell)) / 2 + var(--s-5));
+		}
 		.layout {
 			grid-template-columns: 13.5rem minmax(0, 1fr);
 			column-gap: var(--s-5);

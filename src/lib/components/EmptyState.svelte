@@ -18,8 +18,12 @@
 <section class="empty" aria-labelledby="empty-title">
 	<ScaleRule />
 	<div class="body">
-		<h2 id="empty-title">Type it the way you'd say it.</h2>
-		<p>Units, money, GST, dates, time zones, number bases and plain sums, answered as you type.</p>
+		<div>
+			<h2 id="empty-title">Type it the way you'd say it.</h2>
+			<p>
+				Units, money, GST, dates, time zones, number bases and plain sums, answered as you type.
+			</p>
+		</div>
 		<ul>
 			{#each examples as q (q)}
 				<li><button class="example" onclick={() => onpick(q)}>{q}</button></li>
@@ -30,6 +34,7 @@
 
 <style>
 	.empty {
+		container-type: inline-size;
 		border: 1px solid var(--line);
 		border-radius: var(--r-3);
 		background: var(--surface);
@@ -70,6 +75,18 @@
 	.example:hover {
 		border-color: var(--signal);
 		transform: translateY(-1px);
+	}
+	/* with room to spare, words and examples share a row so the tool below stays in view */
+	@container (width >= 52rem) {
+		.body {
+			display: grid;
+			grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+			align-items: center;
+			gap: var(--s-6);
+		}
+		ul {
+			margin-top: 0;
+		}
 	}
 	@media (width < 30rem) {
 		.body {

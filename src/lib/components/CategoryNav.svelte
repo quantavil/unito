@@ -13,8 +13,12 @@
 	};
 
 	function pick(id: string) {
+		const fromSheet = nav.matches(':popover-open');
 		closeSheet();
 		if (id !== $activeCategory) withTransition(() => activeCategory.set(id));
+		// on a phone the picked section sits below the fold; bring it up
+		if (fromSheet)
+			requestAnimationFrame(() => document.querySelector('.workbench')?.scrollIntoView());
 	}
 
 	onMount(() => {

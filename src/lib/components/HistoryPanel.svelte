@@ -188,24 +188,20 @@
 		aside,
 		aside:popover-open {
 			position: sticky;
-			top: 0;
 			inset: auto;
+			top: var(--s-4);
 			display: block;
 			align-self: start;
 			width: auto;
 			height: auto;
-			max-height: 100dvh;
-			padding: var(--s-1) 0 var(--s-5) var(--s-5);
-			border-left: 1px solid var(--line);
-			background: transparent;
+			max-height: calc(100dvh - 2 * var(--s-4));
+			margin-top: var(--s-4);
+			padding: 0 var(--s-4) var(--s-3);
+			border: 1px solid var(--line);
+			border-radius: var(--r-3);
 			translate: none;
 			transition: none;
 			scrollbar-width: thin;
-		}
-		.head {
-			min-height: 4.5rem;
-			padding-top: var(--s-4);
-			background: var(--bg);
 		}
 		.close {
 			display: none;

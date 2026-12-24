@@ -112,6 +112,8 @@
 
 		--control: 2.25rem;
 		--topbar: 4rem;
+		/* widest the top bar and columns grow before the margins take over */
+		--shell: 120rem;
 		--ease: cubic-bezier(0.16, 1, 0.3, 1);
 		--lift:
 			0 1px 2px light-dark(oklch(0.2 0.02 265 / 6%), oklch(0 0 0 / 30%)),
@@ -133,6 +135,8 @@
 @layer base {
 	html {
 		background: var(--bg);
+		/* big monitors get a bigger instrument: the reader's size up to ~1900px, then up to 125% */
+		font-size: clamp(100%, 0.5rem + 0.42vw, 125%);
 		scrollbar-color: var(--line-strong) transparent;
 		/* keeps a focused field clear of the sticky smart bar */
 		scroll-padding-block: 7rem 2rem;
@@ -308,9 +312,26 @@
 @layer faceplate {
 	.plate {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(min(100%, 14.5rem), 1fr));
+		/* auto-fit: a category with few units fills the row instead of leaving it half empty */
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 14.5rem), 1fr));
 		gap: 1px;
 		padding: 1px;
+	}
+	/* two by two, for sets of four whose values run long */
+	.plate.pairs {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+	@media (width < 40rem) {
+		.plate.pairs {
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
+	/* calculator cards sit side by side once two fit */
+	.toolgrid {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 28rem), 1fr));
+		align-items: start;
+		gap: var(--s-3);
 	}
 	.cell {
 		position: relative;

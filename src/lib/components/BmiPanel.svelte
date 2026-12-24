@@ -25,42 +25,44 @@
 	});
 </script>
 
-<ToolCard id="b-bmi" title="Body mass index" {...result}>
-	<label>
-		<span>Units</span>
-		<select class="field" bind:value={system}>
-			<option value="metric">kg and cm</option>
-			<option value="imperial">lb, feet and inches</option>
-		</select>
-	</label>
-	{#if system === 'metric'}
+<div class="toolgrid">
+	<ToolCard id="b-bmi" title="Body mass index" {...result}>
 		<label>
-			<span>Weight (kg)</span>
-			<input class="field" type="number" min="0" step="any" inputmode="decimal" bind:value={kg} />
+			<span>Units</span>
+			<select class="field" bind:value={system}>
+				<option value="metric">kg and cm</option>
+				<option value="imperial">lb, feet and inches</option>
+			</select>
 		</label>
-		<label>
-			<span>Height (cm)</span>
-			<input class="field" type="number" min="0" step="any" inputmode="decimal" bind:value={cm} />
-		</label>
-	{:else}
-		<label>
-			<span>Weight (lb)</span>
-			<input class="field" type="number" min="0" step="any" inputmode="decimal" bind:value={lb} />
-		</label>
-		<label>
-			<span>Feet</span>
-			<input class="field" type="number" min="0" inputmode="numeric" bind:value={feet} />
-		</label>
-		<label>
-			<span>Inches</span>
-			<input
-				class="field"
-				type="number"
-				min="0"
-				step="any"
-				inputmode="decimal"
-				bind:value={inches}
-			/>
-		</label>
-	{/if}
-</ToolCard>
+		{#if system === 'metric'}
+			<label>
+				<span>Weight (kg)</span>
+				<input class="field" type="number" min="0" step="any" inputmode="decimal" bind:value={kg} />
+			</label>
+			<label>
+				<span>Height (cm)</span>
+				<input class="field" type="number" min="0" step="any" inputmode="decimal" bind:value={cm} />
+			</label>
+		{:else}
+			<label>
+				<span>Weight (lb)</span>
+				<input class="field" type="number" min="0" step="any" inputmode="decimal" bind:value={lb} />
+			</label>
+			<label>
+				<span>Feet</span>
+				<input class="field" type="number" min="0" inputmode="numeric" bind:value={feet} />
+			</label>
+			<label>
+				<span>Inches</span>
+				<input
+					class="field"
+					type="number"
+					min="0"
+					step="any"
+					inputmode="decimal"
+					bind:value={inches}
+				/>
+			</label>
+		{/if}
+	</ToolCard>
+</div>
