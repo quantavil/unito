@@ -39,7 +39,7 @@
 		bases: 'Decimal, hex, binary and octal. Edit any one.',
 		numerals: 'Digits, Roman numerals and words, both ways.',
 		encode: 'Text, Base64, URL and hex, Unicode safe.',
-		date: 'Durations, age, working days, time zones and timestamps.',
+		date: 'Date and time differences and sums, age, time zones and timestamps.',
 		money: 'Loan EMI, monthly investing and splitting a bill.',
 		bmi: 'Body mass index from height and weight.'
 	};

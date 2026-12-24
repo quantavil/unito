@@ -3,6 +3,7 @@ import { formatAmount, formatNumber, type Notation } from '../format.ts';
 import type {
 	BaseTarget,
 	BmiParsed,
+	ClockAddParsed,
 	ClockDiffParsed,
 	DateMathParsed,
 	FastConvert,
@@ -20,7 +21,8 @@ import {
 	diffWorkdaysLabel,
 	durationLabel,
 	formatLongDate,
-	resolveDate
+	resolveDate,
+	shiftClock
 } from '../date/datemath.ts';
 import { formatOffset, localZone, zonedParts, zonedToUtc, zoneOffset } from '../date/timezone.ts';
 import { toWordsEn, toWordsIn, toRoman } from '../numerals/numerals.ts';
@@ -109,6 +111,7 @@ export async function evaluateParsed(
 	if (parsed.kind === 'gst') return evaluateGst(parsed, notation, precision);
 	if (parsed.kind === 'time') return evaluateTime(parsed, now);
 	if (parsed.kind === 'clock_diff') return evaluateClockDiff(parsed);
+	if (parsed.kind === 'clock_add') return evaluateClockAdd(parsed);
 	if (parsed.kind === 'loan' || parsed.kind === 'split' || parsed.kind === 'tip')
 		return evaluateMoney(parsed, notation, precision);
 	if (parsed.kind === 'bmi') return evaluateBmi(parsed);
@@ -395,6 +398,15 @@ function evaluateClockDiff(p: ClockDiffParsed): EvalResult {
 		{ value: label, ...(p.end < p.start ? { unit: 'ends the next day' } : {}) },
 		{ value: String(+(minutes / 60).toFixed(2)), unit: 'hours' },
 		{ value: String(minutes), unit: 'minutes' }
+	]);
+}
+
+function evaluateClockAdd(p: ClockAddParsed): EvalResult {
+	const at = shiftClock(p.start, p.minutes);
+	if (!at) return { ok: false, error: 'That amount of time is out of range' };
+	return breakdown(at.time, [
+		{ value: at.time, ...(at.note ? { unit: at.note } : {}) },
+		{ value: at.time24, unit: '24-hour' }
 	]);
 }
 

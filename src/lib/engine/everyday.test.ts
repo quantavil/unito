@@ -33,6 +33,31 @@ describe('clock differences', () => {
 	});
 });
 
+describe('adding to a clock time', () => {
+	it.each([
+		['8:20pm + 5 hr', '1:20 AM'],
+		['8:20 pm plus 5 hours and 15 minutes', '1:35 AM'],
+		['9am - 45 min', '8:15 AM'],
+		['23:30 + 1h 30m', '1:00 AM'],
+		['noon + 1.5 hours', '1:30 PM'],
+		['5 hours after 8:20pm', '1:20 AM'],
+		['45 min before 12am', '11:15 PM']
+	])('%s', async (q, expected) => {
+		expect(await value(q)).toBe(expected);
+	});
+	it('says which day it lands on', async () => {
+		const later = await run('8:20pm + 5 hr');
+		expect(later.ok && later.multi?.[0].unit).toBe('next day');
+		const earlier = await run('1am - 50 hr');
+		expect(earlier.ok && earlier.multi?.[0].unit).toBe('3 days earlier');
+	});
+	it('needs a duration, not any number', () => {
+		expect(parse('8:20pm + 5').kind).not.toBe('clock_add');
+		expect(parse('9:30 - 18:15').kind).toBe('clock_diff');
+		expect(parse('5 hr + 30 min').kind).not.toBe('clock_add');
+	});
+});
+
 describe('money', () => {
 	it.each([
 		['emi 5 lakh at 9% for 5 years', '10379.18'],

@@ -1,14 +1,11 @@
 <script lang="ts">
 	import {
-		addDuration,
+		addSpan,
 		ageBetween,
-		clockDiffMinutes,
-		diffDaysLabel,
 		diffWorkdaysLabel,
 		durationLabel,
-		formatLongDate,
-		resolveDate,
-		type DurationUnit
+		gapLabel,
+		resolveDate
 	} from '#lib/date/datemath.ts';
 	import { zonedToUtc, zoneOffset } from '#lib/date/timezone.ts';
 	import ToolCard from './ToolCard.svelte';
@@ -17,43 +14,66 @@
 	const localIso = (ms: number) =>
 		new Date(ms - new Date(ms).getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 
-	// State for duration calculator
-	let startStr = $state(localIso(Date.now()).slice(0, 10));
-	let endStr = $state(localIso(Date.now() + 30 * 86400000).slice(0, 10));
+	const today = localIso(Date.now()).slice(0, 10);
+	const now = localIso(Date.now()).slice(11, 16);
 
-	const durationResult = $derived.by(() => {
-		const d1 = resolveDate(startStr);
-		const d2 = resolveDate(endStr);
-		if (!d1 || !d2) return { text: 'Pick two dates', detail: '' };
-		const detail = `${diffWorkdaysLabel(d1, d2)}, Monday to Friday, both dates counted`;
-		return { text: diffDaysLabel(d1, d2), detail };
-	});
-
-	// State for clock-time difference
+	// State for difference calculator
+	let fromDate = $state(today);
 	let fromTime = $state('09:00');
+	let toDate = $state(today);
 	let toTime = $state('17:30');
 
-	const timeDiff = $derived.by(() => {
-		const minutes = clockDiffMinutes(fromTime, toTime);
-		if (minutes === null) return { text: 'Pick two times', detail: '' };
-		const hours = +(minutes / 60).toFixed(2);
-		const nextDay = toTime < fromTime ? ' · ends the next day' : '';
-		return {
-			text: durationLabel(minutes),
-			detail: `${hours} hours · ${minutes} minutes${nextDay}`
-		};
+	const difference = $derived.by(() => {
+		const d1 = resolveDate(fromDate);
+		const d2 = resolveDate(toDate);
+		// compared as wall-clock time, so a DST change doesn't add or drop an hour
+		const a = Date.parse(`${fromDate}T${fromTime || '00:00'}Z`);
+		const b = Date.parse(`${toDate}T${toTime || '00:00'}Z`);
+		if (!d1 || !d2 || Number.isNaN(a) || Number.isNaN(b))
+			return { text: 'Pick two dates', detail: '' };
+		const minutes = Math.round((b - a) / 60000);
+		const detail = [
+			`${(+(minutes / 60).toFixed(2)).toLocaleString('en-US')} hours`,
+			`${minutes.toLocaleString('en-US')} minutes`,
+			...(fromDate === toDate ? [] : [`${diffWorkdaysLabel(d1, d2)} (Mon–Fri, both ends)`])
+		].join(' · ');
+		return { text: gapLabel(minutes), detail };
 	});
 
-	// State for arithmetic calculator
-	let baseStr = $state(localIso(Date.now()).slice(0, 10));
-	let offsetVal = $state(90);
-	let offsetUnit = $state<DurationUnit>('day');
-	let offsetOp = $state<'+' | '-'>('+');
+	// State for add/subtract
+	type Amount = 'years' | 'months' | 'weeks' | 'days' | 'workdays' | 'hours' | 'minutes';
+	const AMOUNTS: [Amount, string][] = [
+		['years', 'Years'],
+		['months', 'Months'],
+		['weeks', 'Weeks'],
+		['days', 'Days'],
+		['workdays', 'Working days'],
+		['hours', 'Hours'],
+		['minutes', 'Minutes']
+	];
 
-	const arithmeticResult = $derived.by(() => {
-		const base = resolveDate(baseStr);
-		if (!base || !Number.isFinite(offsetVal)) return 'Pick a date and an amount';
-		return formatLongDate(addDuration(base, offsetVal, offsetUnit, offsetOp));
+	let baseDate = $state(today);
+	let baseTime = $state(now);
+	let offsetOp = $state<'+' | '-'>('+');
+	// a number input binds null while it is empty
+	let amounts = $state<Partial<Record<Amount, number | null>>>({ hours: 5 });
+
+	const sum = $derived.by(() => {
+		const day = resolveDate(baseDate);
+		if (!day) return 'Pick a start date';
+		const [hour, minute] = (baseTime || '00:00').split(':').map(Number);
+		day.setHours(hour, minute);
+		const span = Object.fromEntries(AMOUNTS.map(([key]) => [key, amounts[key] ?? 0]));
+		const result = addSpan(day, span, offsetOp);
+		if (Number.isNaN(result.getTime())) return 'That date is out of range';
+		return result.toLocaleString('en-US', {
+			weekday: 'long',
+			year: 'numeric',
+			month: 'long',
+			day: 'numeric',
+			hour: 'numeric',
+			minute: '2-digit'
+		});
 	});
 
 	// State for age calculator; no sample date, a made-up birthday reads as a real one
@@ -144,44 +164,37 @@
 </script>
 
 <div class="date-panel">
-	<ToolCard
-		id="d-between"
-		title="Time between dates"
-		answer={durationResult.text}
-		detail={durationResult.detail}
-	>
-		<label>
-			<span>From</span>
-			<input class="field" type="date" bind:value={startStr} />
-		</label>
-		<label>
-			<span>To</span>
-			<input class="field" type="date" bind:value={endStr} />
-		</label>
+	<ToolCard id="d-diff" title="Difference" answer={difference.text} detail={difference.detail}>
+		<div class="pair">
+			<label>
+				<span>From date</span>
+				<input class="field" type="date" bind:value={fromDate} />
+			</label>
+			<label>
+				<span>From time</span>
+				<input class="field" type="time" bind:value={fromTime} />
+			</label>
+		</div>
+		<div class="pair">
+			<label>
+				<span>To date</span>
+				<input class="field" type="date" bind:value={toDate} />
+			</label>
+			<label>
+				<span>To time</span>
+				<input class="field" type="time" bind:value={toTime} />
+			</label>
+		</div>
 	</ToolCard>
 
-	<ToolCard id="d-diff" title="Time difference" answer={timeDiff.text} detail={timeDiff.detail}>
+	<ToolCard id="d-add" title="Add or subtract" answer={sum}>
+		<label>
+			<span>Start date</span>
+			<input class="field" type="date" bind:value={baseDate} />
+		</label>
 		<label>
 			<span>Start time</span>
-			<input class="field" type="time" bind:value={fromTime} />
-		</label>
-		<label>
-			<span>End time</span>
-			<input class="field" type="time" bind:value={toTime} />
-		</label>
-	</ToolCard>
-
-	<ToolCard id="d-age" title="Age" answer={ageResult.text} detail={ageResult.detail}>
-		<label>
-			<span>Birth date</span>
-			<input class="field" type="date" bind:value={birthStr} />
-		</label>
-	</ToolCard>
-
-	<ToolCard id="d-add" title="Add or subtract time" answer={arithmeticResult}>
-		<label class="wide">
-			<span>Start date</span>
-			<input class="field" type="date" bind:value={baseStr} />
+			<input class="field" type="time" bind:value={baseTime} />
 		</label>
 		<label>
 			<span>Operation</span>
@@ -190,19 +203,27 @@
 				<option value="-">Subtract</option>
 			</select>
 		</label>
+		<div class="amounts">
+			{#each AMOUNTS as [key, label] (key)}
+				<label>
+					<span>{label}</span>
+					<input
+						class="field"
+						type="number"
+						min="0"
+						inputmode="numeric"
+						placeholder="0"
+						bind:value={amounts[key]}
+					/>
+				</label>
+			{/each}
+		</div>
+	</ToolCard>
+
+	<ToolCard id="d-age" title="Age" answer={ageResult.text} detail={ageResult.detail}>
 		<label>
-			<span>Amount</span>
-			<input class="field" type="number" min="0" inputmode="numeric" bind:value={offsetVal} />
-		</label>
-		<label>
-			<span>Unit</span>
-			<select class="field" bind:value={offsetUnit}>
-				<option value="day">Days</option>
-				<option value="workday">Working days</option>
-				<option value="week">Weeks</option>
-				<option value="month">Months</option>
-				<option value="year">Years</option>
-			</select>
+			<span>Birth date</span>
+			<input class="field" type="date" bind:value={birthStr} />
 		</label>
 	</ToolCard>
 
@@ -249,6 +270,25 @@
 <style>
 	.date-panel {
 		display: grid;
+		gap: var(--s-3);
+		container-type: inline-size;
+	}
+	@container (width >= 46rem) {
+		.pair {
+			grid-column: span 2;
+		}
+	}
+	/* a date and its time stay together, the two ends side by side when there's room */
+	.pair {
+		display: grid;
+		grid-column: 1 / -1;
+		grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+		gap: var(--s-3);
+	}
+	.amounts {
+		display: grid;
+		grid-column: 1 / -1;
+		grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr));
 		gap: var(--s-3);
 	}
 	.mono {

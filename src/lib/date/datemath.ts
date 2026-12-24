@@ -103,8 +103,13 @@ export function addDuration(base: Date, val: number, unit: DurationUnit, op: '+'
 	if (unit === 'day') d.setDate(d.getDate() + n);
 	else if (unit === 'workday') return addWorkdays(base, n);
 	else if (unit === 'week') d.setDate(d.getDate() + n * 7);
-	else if (unit === 'month') d.setMonth(d.getMonth() + n);
-	else d.setFullYear(d.getFullYear() + n);
+	else {
+		// 31 Jan + 1 month is the end of February, not early March
+		const day = d.getDate();
+		d.setDate(1);
+		d.setMonth(d.getMonth() + (unit === 'year' ? n * 12 : n));
+		d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()));
+	}
 	return d;
 }
 
@@ -122,6 +127,29 @@ export function diffDaysLabel(start: Date, end: Date): string {
 		label += ` (${plural(weeks, 'week')}${remDays > 0 ? `, ${plural(remDays, 'day')}` : ''})`;
 	}
 	return diffDays < 0 ? `-${label}` : label;
+}
+
+/** A "HH:MM" clock time moved by some minutes, with the day it lands on. */
+export function shiftClock(start: string, minutes: number) {
+	const m = start.match(/^(\d{2}):(\d{2})/);
+	if (!m || !Number.isFinite(minutes)) return null;
+	const total = +m[1] * 60 + +m[2] + Math.round(minutes);
+	const days = Math.floor(total / 1440);
+	const [hour, minute] = [Math.floor((total - days * 1440) / 60), ((total % 60) + 60) % 60];
+	const mm = String(minute).padStart(2, '0');
+	const note =
+		days === 0
+			? ''
+			: days === 1
+				? 'next day'
+				: days === -1
+					? 'previous day'
+					: `${Math.abs(days)} days ${days > 0 ? 'later' : 'earlier'}`;
+	return {
+		time: `${hour % 12 || 12}:${mm} ${hour < 12 ? 'AM' : 'PM'}`,
+		time24: `${String(hour).padStart(2, '0')}:${mm}`,
+		note
+	};
 }
 
 /** Minutes from one "HH:MM" clock time to the next; an earlier end is the following day. */
@@ -192,15 +220,8 @@ export function diffWorkdaysLabel(start: Date, end: Date, skipStart = false): st
 /** Completed years, months and days from a birth date, or null if it's ahead. */
 export function ageBetween(birth: Date, on: Date) {
 	if (birth > on) return null;
-	// months are added from the birth date, clamped so 31 Jan + 1 month is end of Feb
-	const after = (months: number) => {
-		const d = new Date(birth);
-		d.setDate(1);
-		d.setMonth(d.getMonth() + months);
-		const length = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
-		d.setDate(Math.min(birth.getDate(), length));
-		return d;
-	};
+	// counted from the birth date each time, so end-of-month clamping never accumulates
+	const after = (months: number) => addDuration(birth, months, 'month', '+');
 	let months = (on.getFullYear() - birth.getFullYear()) * 12 + on.getMonth() - birth.getMonth();
 	if (after(months) > on) months--;
 	const days = Math.round((on.getTime() - after(months).getTime()) / 86400000);
@@ -209,4 +230,44 @@ export function ageBetween(birth: Date, on: Date) {
 		label: [plural(years, 'year'), plural(months % 12, 'month'), plural(days, 'day')].join(', '),
 		totalDays: Math.round((on.getTime() - birth.getTime()) / 86400000)
 	};
+}
+
+export interface Span {
+	years?: number;
+	months?: number;
+	weeks?: number;
+	days?: number;
+	workdays?: number;
+	hours?: number;
+	minutes?: number;
+}
+
+/** Move a date and time by a mixed amount, largest unit first. */
+export function addSpan(base: Date, span: Span, op: '+' | '-'): Date {
+	const units = [
+		['year', span.years],
+		['month', span.months],
+		['week', span.weeks],
+		['day', span.days],
+		['workday', span.workdays]
+	] as const;
+	const d = units.reduce((at, [unit, n]) => (n ? addDuration(at, n, unit, op) : at), base);
+	const clock = Math.round((span.hours ?? 0) * 60 + (span.minutes ?? 0));
+	const moved = new Date(d);
+	moved.setMinutes(moved.getMinutes() + (op === '-' ? -clock : clock));
+	return moved;
+}
+
+/**
+ * Signed gap between two wall-clock timestamps in minutes: whole days read like
+ * diffDaysLabel, anything else as "2 days, 5 hours, 30 minutes".
+ */
+export function gapLabel(minutes: number): string {
+	const abs = Math.abs(minutes);
+	const days = Math.floor(abs / 1440);
+	const rest = abs % 1440;
+	const label = !rest
+		? diffDaysLabel(new Date(0), new Date(days * 86400000))
+		: [days ? plural(days, 'day') : '', durationLabel(rest)].filter(Boolean).join(', ');
+	return minutes < 0 ? `-${label}` : label;
 }

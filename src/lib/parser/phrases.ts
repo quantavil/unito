@@ -37,6 +37,13 @@ export interface ClockDiffParsed {
 	end: string;
 }
 
+/** A clock time moved forwards (or back, when `minutes` is negative). */
+export interface ClockAddParsed {
+	kind: 'clock_add';
+	start: string;
+	minutes: number;
+}
+
 export type MoneyParsed =
 	| { kind: 'loan'; op: 'emi' | 'sip'; amount: number; rate: number; months: number }
 	| { kind: 'split'; amount: number; people: number }
@@ -227,16 +234,56 @@ function detectClockDiff(q: string): ClockDiffParsed | null {
 	return start && end ? { kind: 'clock_diff', start: hhmm(start), end: hhmm(end) } : null;
 }
 
+const DURATION_PART = /(\d+(?:\.\d+)?)\s*(hours?|hrs?|h|minutes?|mins?|m)(?![a-z])/gi;
+
+/** "5 hr", "1h 30m", "2 hours and 15 minutes" in minutes; null if anything else is in there. */
+function parseDuration(s: string): number | null {
+	let minutes = 0;
+	let parts = 0;
+	const rest = s.replace(DURATION_PART, (_, n: string, unit: string) => {
+		parts++;
+		minutes += Number(n) * (/^h/i.test(unit) ? 60 : 1);
+		return '';
+	});
+	return parts && /^(?:\s|,|and)*$/i.test(rest) ? minutes : null;
+}
+
+/** "8:20pm + 5 hr", "9am - 45 min", "5 hours after 8:20pm". */
+function detectClockAdd(q: string): ClockAddParsed | null {
+	const worded = q.match(/^(.+?)\s+(after|from|before)\s+(.+)$/i);
+	let start: string;
+	let amount: string;
+	let sign: number;
+	if (worded) {
+		[, amount, , start] = worded;
+		sign = worded[2].toLowerCase() === 'before' ? -1 : 1;
+		const clock = start.match(CLOCK);
+		if (!clock || clock[7]) return null;
+	} else {
+		const clock = q.match(CLOCK);
+		const sum = clock?.[7].match(/^(\+|-|–|plus\s|minus\s)\s*(.+)$/i);
+		if (!clock || !sum) return null;
+		start = q.slice(0, q.length - clock[7].length);
+		sign = /^(\+|plus)/i.test(sum[1]) ? 1 : -1;
+		amount = sum[2];
+	}
+	const time = parseClock(start.trim().match(CLOCK)!);
+	const minutes = parseDuration(amount);
+	return time && minutes !== null
+		? { kind: 'clock_add', start: hhmm(time), minutes: sign * minutes }
+		: null;
+}
+
 export function detectTime(
 	q: string
-): TimeParsed | ClockDiffParsed | { kind: 'error'; message: string } | null {
+): TimeParsed | ClockDiffParsed | ClockAddParsed | { kind: 'error'; message: string } | null {
 	for (const re of NOW_IN) {
 		const zone = findZone(q.match(re)?.[1] ?? '');
 		if (zone) return { kind: 'time', time: null, from: null, to: zone };
 	}
 
-	const span = detectClockDiff(q);
-	if (span) return span;
+	const sum = detectClockDiff(q) ?? detectClockAdd(q);
+	if (sum) return sum;
 
 	const day = q.match(/(?:^|\s)(today|tomorrow|yesterday)(?=\s|$)/i);
 	const dayWord = day?.[1].toLowerCase();

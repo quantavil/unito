@@ -67,7 +67,8 @@
 				['By city', 'noon london to new york'],
 				['24-hour clock', '15:00 to utc'],
 				['Time now', 'now in tokyo'],
-				['Time difference', '9am to 5:30pm']
+				['Time difference', '9am to 5:30pm'],
+				['Add hours', '8:20pm + 5 hr']
 			]
 		},
 		{
@@ -105,7 +106,7 @@
 
 	const sections: [id: string, name: string, does: string][] = [
 		['length', 'Unit categories', 'Type in any box and every other unit updates'],
-		['date', 'Date', 'Days between, time difference, age, working days, time zones'],
+		['date', 'Date', 'Difference and add or subtract (dates with time), age, time zones'],
 		['money', 'Money', 'Loan EMI, SIP returns, split a bill with a tip'],
 		['bmi', 'BMI', 'Body mass index and healthy weight range'],
 		['numerals', 'Numerals', 'Indian and English words, Roman numerals'],

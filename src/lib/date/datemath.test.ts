@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
 	addDuration,
+	addSpan,
+	gapLabel,
 	clockDiffMinutes,
 	diffDaysLabel,
 	durationLabel,
@@ -94,5 +96,28 @@ describe('time difference', () => {
 		expect(durationLabel(60)).toBe('1 hour');
 		expect(durationLabel(1)).toBe('1 minute');
 		expect(durationLabel(0)).toBe('0 minutes');
+	});
+});
+
+describe('date and time together', () => {
+	const at = (d: Date) => [d.getMonth() + 1, d.getDate(), d.getHours(), d.getMinutes()];
+
+	it('adds a mixed amount and rolls over midnight', () => {
+		const start = new Date(2026, 11, 24, 20, 20);
+		expect(at(addSpan(start, { hours: 5 }, '+'))).toEqual([12, 25, 1, 20]);
+		expect(at(addSpan(start, { days: 1, hours: 1.5, minutes: 10 }, '+'))).toEqual([12, 25, 22, 0]);
+		expect(at(addSpan(start, { weeks: 1, minutes: 30 }, '-'))).toEqual([12, 17, 19, 50]);
+	});
+	it('stays inside a shorter month', () => {
+		const jan31 = new Date(2026, 0, 31);
+		expect(at(addSpan(jan31, { months: 1 }, '+'))).toEqual([2, 28, 0, 0]);
+		expect(at(addDuration(new Date(2028, 1, 29), 1, 'year', '+'))).toEqual([2, 28, 0, 0]);
+	});
+	it('labels gaps with and without a time part', () => {
+		expect(gapLabel(510)).toBe('8 hours, 30 minutes');
+		expect(gapLabel(1440 + 90)).toBe('1 day, 1 hour, 30 minutes');
+		expect(gapLabel(30 * 1440)).toBe('30 days (4 weeks, 2 days)');
+		expect(gapLabel(-60)).toBe('-1 hour');
+		expect(gapLabel(0)).toBe('0 days');
 	});
 });

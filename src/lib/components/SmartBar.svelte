@@ -135,6 +135,7 @@
 		'gst',
 		'time',
 		'clock_diff',
+		'clock_add',
 		'date_math',
 		'loan',
 		'split',

@@ -16,6 +16,7 @@ import {
 	detectPercent,
 	detectTime,
 	type BmiParsed,
+	type ClockAddParsed,
 	type ClockDiffParsed,
 	type GstParsed,
 	type MoneyParsed,
@@ -23,7 +24,15 @@ import {
 	type TimeParsed
 } from './phrases.ts';
 
-export type { BmiParsed, ClockDiffParsed, GstParsed, MoneyParsed, PercentParsed, TimeParsed };
+export type {
+	BmiParsed,
+	ClockAddParsed,
+	ClockDiffParsed,
+	GstParsed,
+	MoneyParsed,
+	PercentParsed,
+	TimeParsed
+};
 export type BaseTarget = 'dec' | 'hex' | 'bin' | 'oct';
 
 export interface FastConvert {
@@ -74,7 +83,8 @@ export type Parsed =
 	| MoneyParsed
 	| BmiParsed
 	| TimeParsed
-	| ClockDiffParsed;
+	| ClockDiffParsed
+	| ClockAddParsed;
 
 const NUMBER_RE = /^-?[\d,]*\.?\d+(e-?\d+)?$/i;
 const ARITH_RE = /^[\d\s.,+\-*/^()eE%]+$/;
