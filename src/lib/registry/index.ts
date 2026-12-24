@@ -1,5 +1,5 @@
-import { categoryList } from './data';
-import type { Category, Unit, NonLinearUnit } from './types';
+import { categoryList } from './data.ts';
+import type { Category, Unit, NonLinearUnit } from './types.ts';
 
 export const categories: Record<string, Category> = Object.fromEntries(
 	categoryList.map((c) => [c.id, c])
@@ -18,29 +18,54 @@ function fromBase(u: Unit, v: number): number {
 	return isNonLinear(u) ? u.fromBase(v) : v / u.toBase;
 }
 
-export function convert(value: number, categoryId: string, fromId: string, toId: string): number {
-	const cat = categories[categoryId];
-	const from = cat.units.find((x) => x.id === fromId)!;
-	const to = cat.units.find((x) => x.id === toId)!;
-	return fromBase(to, toBase(from, value));
+export function getUnit(categoryId: string, unitId: string): Unit {
+	const unit = categories[categoryId]?.units.find((x) => x.id === unitId);
+	if (!unit) throw new Error(`Unknown unit "${unitId}" in category "${categoryId}"`);
+	return unit;
 }
 
-export interface UnitRef { category: Category; unit: Unit }
+export function convert(value: number, categoryId: string, fromId: string, toId: string): number {
+	return fromBase(getUnit(categoryId, toId), toBase(getUnit(categoryId, fromId), value));
+}
 
-/** Exact match on id, symbol, name, or alias — case-insensitive. */
-export function findUnit(token: string): UnitRef | null {
+export interface UnitRef {
+	category: Category;
+	unit: Unit;
+}
+
+/**
+ * Every exact match on id, symbol, name, or alias (case-insensitive), in
+ * registry order, at most one per category. A token such as "pt" or "in" means
+ * different units in different categories.
+ */
+export function findUnits(token: string): UnitRef[] {
 	const q = token.trim().toLowerCase();
-	if (!q) return null;
+	if (!q) return [];
+	const refs: UnitRef[] = [];
 	for (const category of categoryList) {
-		for (const unit of category.units) {
-			if (
-				unit.id === q ||
-				unit.symbol.toLowerCase() === q ||
-				unit.name.toLowerCase() === q ||
-				unit.aliases.some((a) => a.toLowerCase() === q)
-			)
-				return { category, unit };
-		}
+		const unit = category.units.find(
+			(u) =>
+				u.id === q ||
+				u.symbol.toLowerCase() === q ||
+				u.name.toLowerCase() === q ||
+				u.aliases.some((a) => a.toLowerCase() === q)
+		);
+		if (unit) refs.push({ category, unit });
+	}
+	return refs;
+}
+
+/** The first (primary) match for a token. */
+export function findUnit(token: string): UnitRef | null {
+	return findUnits(token)[0] ?? null;
+}
+
+/** The first reading of two tokens that puts both in the same category. */
+export function findUnitPair(from: string, to: string): { from: UnitRef; to: UnitRef } | null {
+	const targets = findUnits(to);
+	for (const source of findUnits(from)) {
+		const target = targets.find((t) => t.category === source.category);
+		if (target) return { from: source, to: target };
 	}
 	return null;
 }
@@ -54,11 +79,14 @@ export function searchUnits(query: string, limit = 5): UnitRef[] {
 		for (const unit of category.units) {
 			const hay = [unit.name, unit.symbol, unit.id, ...unit.aliases].map((s) => s.toLowerCase());
 			let score = 0;
-			if (hay.some((h) => h === q)) score = 3;
+			if (hay.includes(q)) score = 3;
 			else if (hay.some((h) => h.startsWith(q))) score = 2;
 			else if (hay.some((h) => h.includes(q))) score = 1;
 			if (score) scored.push({ ref: { category, unit }, score });
 		}
 	}
-	return scored.sort((a, b) => b.score - a.score).slice(0, limit).map((s) => s.ref);
+	return scored
+		.sort((a, b) => b.score - a.score)
+		.slice(0, limit)
+		.map((s) => s.ref);
 }

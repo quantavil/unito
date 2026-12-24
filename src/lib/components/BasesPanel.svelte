@@ -1,22 +1,23 @@
 <script lang="ts">
-	import { copyWithToast } from '$lib/clipboard';
+	import { copyWithToast } from '#lib/clipboard.ts';
+	import Icon from '#lib/ui/Icon.svelte';
 
-	const BASES: Record<string, { prefix: string; radix: number; junk: RegExp }> = {
-		bin: { prefix: '0b', radix: 2, junk: /[^01]/g },
-		oct: { prefix: '0o', radix: 8, junk: /[^0-7]/g },
-		dec: { prefix: '', radix: 10, junk: /[^0-9]/g },
-		hex: { prefix: '0x', radix: 16, junk: /[^0-9a-fA-F]/g }
+	const BASES: Record<string, { label: string; prefix: string; radix: number; junk: RegExp }> = {
+		dec: { label: 'Decimal', prefix: '', radix: 10, junk: /[^0-9]/g },
+		hex: { label: 'Hexadecimal', prefix: '0x', radix: 16, junk: /[^0-9a-fA-F]/g },
+		bin: { label: 'Binary', prefix: '0b', radix: 2, junk: /[^01]/g },
+		oct: { label: 'Octal', prefix: '0o', radix: 8, junk: /[^0-7]/g }
 	};
 
-	const CELLS = [
-		{ id: 'bin', label: 'Binary' },
-		{ id: 'oct', label: 'Octal' },
-		{ id: 'dec', label: 'Decimal' },
-		{ id: 'hex', label: 'Hexadecimal' }
-	];
-
-	let values = $state<Record<string, string>>({ dec: '', hex: '', bin: '', oct: '' });
-	let sourceId = $state<string | null>(null);
+	// 255 stands in until something is typed, so every base has something to show
+	let values = $state<Record<string, string>>({
+		dec: '255',
+		hex: 'ff',
+		bin: '11111111',
+		oct: '377'
+	});
+	let sourceId = $state('dec');
+	let sample = $state(true);
 
 	/** Keep a single leading "-", drop an optional matching prefix, strip anything
 	 *  outside the base's digit set. Guarantees the result parses (or is empty). */
@@ -29,6 +30,7 @@
 	}
 
 	function onInput(id: string, raw: string) {
+		sample = false;
 		sourceId = id;
 		const s = sanitize(id, raw);
 		values[id] = s;
@@ -51,42 +53,57 @@
 		const v = values[id];
 		if (!v || v === '-') return;
 		const neg = v.startsWith('-');
-		copyWithToast((neg ? '-' : '') + BASES[id].prefix + (neg ? v.slice(1) : v));
+		void copyWithToast((neg ? '-' : '') + BASES[id].prefix + (neg ? v.slice(1) : v));
 	}
 </script>
 
-<div class="grid">
-	{#each CELLS as c (c.id)}
-		<div class="cell code-cell" class:source={sourceId === c.id}>
-			<label>
-				<span class="cell-label">{c.label}</span>
-				<div class="input-with-prefix">
-					{#if BASES[c.id].prefix}<span class="prefix-badge">{BASES[c.id].prefix}</span>{/if}
-					<input
-						type="text"
-						inputmode={c.id === 'dec' ? 'numeric' : undefined}
-						placeholder="0"
-						value={values[c.id]}
-						oninput={(e) => onInput(c.id, e.currentTarget.value)}
-					/>
-				</div>
-			</label>
-			<button class="copy" aria-label="Copy {c.label} value" title="Copy" onclick={() => copyCell(c.id)}>⧉</button>
+<div class="plate">
+	{#each Object.entries(BASES) as [id, base] (id)}
+		<div class={['cell', { source: sourceId === id }]}>
+			<div class="cell-head">
+				<label class="cell-label" for="base-{id}">
+					{base.label}
+					<span class="cell-unit">base {base.radix}</span>
+				</label>
+				<button
+					class="btn ghost icon reveal"
+					aria-label="Copy {base.label} value"
+					title="Copy with prefix"
+					onclick={() => copyCell(id)}
+				>
+					<Icon name="copy" size={16} />
+				</button>
+			</div>
+			<div class="with-prefix">
+				{#if base.prefix}<span aria-hidden="true">{base.prefix}</span>{/if}
+				<textarea
+					id="base-{id}"
+					class={['cell-value code', { sample }]}
+					rows="1"
+					spellcheck="false"
+					autocapitalize="off"
+					inputmode={id === 'dec' ? 'numeric' : undefined}
+					placeholder="–"
+					value={values[id]}
+					onfocus={(e) => {
+						const el = e.currentTarget;
+						if (sample) requestAnimationFrame(() => el.select());
+					}}
+					oninput={(e) => onInput(id, e.currentTarget.value)}></textarea>
+			</div>
 		</div>
 	{/each}
 </div>
 
 <style>
-	.input-with-prefix {
+	.with-prefix {
 		display: flex;
-		align-items: center;
+		align-items: baseline;
 		gap: 2px;
-		width: 100%;
 	}
-	.prefix-badge {
-		font: 600 15px var(--mono);
-		color: var(--ink-soft);
+	.with-prefix span {
+		color: var(--ink-2);
+		font: 450 var(--text-l) var(--mono);
 		user-select: none;
-		margin-top: 1px;
 	}
 </style>

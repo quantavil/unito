@@ -1,16 +1,33 @@
 {
-	"name": "Almanac Converter",
-	"short_name": "Almanac",
-	"description": "Smart unit converter, live currency, and unit-aware calculator.",
+	"id": "/",
+	"name": "Unito",
+	"short_name": "Unito",
+	"description": "Units, live currency, dates, number bases and plain sums from one smart bar. Works offline.",
+	"lang": "en",
 	"start_url": "/",
 	"scope": "/",
 	"display": "standalone",
-	"background_color": "#f6f3e9",
-	"theme_color": "#5b6b4a",
+	"background_color": "#eef0f3",
+	"theme_color": "#181b20",
+	"categories": ["utilities", "productivity"],
 	"icons": [
 		{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
 		{ "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
 		{ "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-		{ "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
-	]
+		{
+			"src": "/icon-maskable-512.png",
+			"sizes": "512x512",
+			"type": "image/png",
+			"purpose": "maskable"
+		}
+	],
+	"shortcuts": [
+		{ "name": "Currency", "url": "/?q=100+usd+to+inr" },
+		{ "name": "Date calculator", "url": "/?q=today+%2B+90+days" }
+	],
+	"share_target": {
+		"action": "/",
+		"method": "GET",
+		"params": { "text": "q" }
+	}
 }

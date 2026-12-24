@@ -29,9 +29,7 @@ describe('toWordsEn', () => {
 describe('toWordsIn', () => {
 	it('uses lakh/crore grouping', () => {
 		expect(toWordsIn(100000)).toBe('one lakh');
-		expect(toWordsIn(1234567)).toBe(
-			'twelve lakh thirty-four thousand five hundred sixty-seven'
-		);
+		expect(toWordsIn(1234567)).toBe('twelve lakh thirty-four thousand five hundred sixty-seven');
 		expect(toWordsIn(10000000)).toBe('one crore');
 	});
 	it('matches English below one lakh', () => {

@@ -87,7 +87,8 @@ describe('multi-target conversion', () => {
 describe('base conversion', () => {
 	it('255 to hex, bin, oct', async () => {
 		const r = await run('255 to hex, bin, oct');
-		if (r.ok && r.multi) expect(r.multi.map((m) => m.value)).toEqual(['0xff', '0b11111111', '0o377']);
+		if (r.ok && r.multi)
+			expect(r.multi.map((m) => m.value)).toEqual(['0xff', '0b11111111', '0o377']);
 	});
 	it('0xff to dec', async () => {
 		const r = await run('0xff to dec');
@@ -112,12 +113,12 @@ describe('plain math', () => {
 describe('rate injection safety', () => {
 	it('registers CUP without overriding lowercase cup volume unit, and allows uppercase CUP currency conversion', async () => {
 		injectRates({ USD: 1, INR: 83, CUP: 24, AFN: 92 });
-		
+
 		// 1. Lowercase cup still evaluates to volume
 		const rVol = await run('1 cup + 2 floz in ml');
 		expect(rVol.ok).toBe(true);
 		if (rVol.ok) expect(parseFloat(rVol.value)).toBeCloseTo(295.735, 2);
-		
+
 		// 2. Uppercase CUP evaluates to Cuban Peso currency conversion
 		const rCurr = await run('100 CUP to USD');
 		expect(rCurr.ok).toBe(true);
@@ -178,4 +179,3 @@ describe('date math engine', () => {
 		}
 	});
 });
-

@@ -31,7 +31,9 @@ describe('conversion splitting', () => {
 	});
 	it('unit math stays in expr', () => {
 		expect(parse('3 ft + 12 in in cm')).toMatchObject({
-			kind: 'convert', expr: '3 ft + 12 in', target: 'cm'
+			kind: 'convert',
+			expr: '3 ft + 12 in',
+			target: 'cm'
 		});
 	});
 });
@@ -46,7 +48,12 @@ describe('fast path', () => {
 	it('registryOnly categories always resolve fast (fuel economy)', () => {
 		const p = parse('10 l/100km to mpg');
 		if (p.kind === 'convert')
-			expect(p.fast).toEqual({ value: 10, categoryId: 'fuelEconomy', fromId: 'l100km', toId: 'mpg' });
+			expect(p.fast).toEqual({
+				value: 10,
+				categoryId: 'fuelEconomy',
+				fromId: 'l100km',
+				toId: 'mpg'
+			});
 	});
 	it('currency resolves fast', () => {
 		const p = parse('100 usd to inr');
@@ -238,7 +245,7 @@ describe('target autocomplete parsing', () => {
 		if (p.kind === 'lookup_target') {
 			expect(p.expr).toBe('12 km');
 			expect(p.target).toBe('mil');
-			const names = p.matches.map(m => m.unit.name.toLowerCase());
+			const names = p.matches.map((m) => m.unit.name.toLowerCase());
 			expect(names).toContain('mile');
 		}
 	});
@@ -252,12 +259,11 @@ describe('target autocomplete parsing', () => {
 		if (p.kind === 'lookup_target') {
 			expect(p.expr).toBe('1200');
 			expect(p.target).toBe('us');
-			const names = p.matches.map(m => m.unit.id);
+			const names = p.matches.map((m) => m.unit.id);
 			expect(names).toContain('usd');
 		}
 	});
 });
-
 
 describe('unusable input with an unambiguous target', () => {
 	it('reports a base error rather than falling through to unit lookup', () => {

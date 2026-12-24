@@ -35,7 +35,9 @@ test('suggestions jump to a category', async ({ page }) => {
 });
 
 test('a stale saved category falls back instead of blanking the page', async ({ page }) => {
-	await page.addInitScript(() => localStorage.setItem('almanac.category.v1', '"removed-in-a-later-version"'));
+	await page.addInitScript(() =>
+		localStorage.setItem('unito.category.v1', '"removed-in-a-later-version"')
+	);
 	await page.goto('/');
 	await expect(page.locator('.grid .cell').first()).toBeVisible();
 });
@@ -68,9 +70,9 @@ test('rejects a date that never existed', async ({ page }) => {
 });
 
 test('fraction notation applies everywhere and survives a round trip', async ({ page }) => {
-	await page.addInitScript(() => localStorage.setItem('almanac.notation.v1', '"fraction"'));
+	await page.addInitScript(() => localStorage.setItem('unito.notation.v1', '"fraction"'));
 	await page.goto('/');
-	await expect(page.locator('.notation-switch')).toHaveText('Fraction');
+	await expect(page.getByLabel('Number notation')).toHaveValue('fraction');
 	await expect(page.locator('.precision .val')).toHaveText('1/64');
 
 	await page.getByLabel('Smart converter input').fill('5.375 in to in');
@@ -82,4 +84,106 @@ test('fraction notation applies everywhere and survives a round trip', async ({ 
 	await expect(page.locator('.cell', { hasText: 'Inch' }).first().locator('input')).toHaveValue(
 		'≈ 5 3/8'
 	);
+});
+
+test('the grid starts from a 1-unit sample and follows the smart bar', async ({ page }) => {
+	await page.goto('/');
+	const meter = page.getByRole('textbox', { name: 'Meter m', exact: true });
+	await expect(meter).toHaveValue('1');
+
+	// a conversion in another category brings its grid into view, filled in
+	await page.getByLabel('Smart converter input').fill('5 kg to lb');
+	await expect(page.getByRole('heading', { level: 2, name: 'Mass' })).toBeVisible();
+	await expect(page.getByRole('textbox', { name: 'Gram g', exact: true })).toHaveValue('5000');
+});
+
+test('every registry category is reachable from the rail', async ({ page }) => {
+	await page.goto('/');
+	const rail = page.getByRole('navigation', { name: 'Unit categories' });
+	for (const name of ['Force', 'Torque', 'Density', 'Flow rate', 'Typography']) {
+		await rail.getByRole('button', { name }).click();
+		await expect(page.getByRole('heading', { level: 2, name })).toBeVisible();
+		await expect(page.locator('.units .cell').first()).toBeVisible();
+	}
+});
+
+test('pinning a unit moves it to the front and survives a reload', async ({ page }) => {
+	await page.goto('/');
+	await page.getByRole('button', { name: 'Pin Mile to top' }).click();
+	await page.reload();
+	await expect(page.locator('.units .cell').first()).toContainText('Mile');
+	await expect(page.getByRole('button', { name: 'Unpin Mile' })).toHaveAttribute(
+		'aria-pressed',
+		'true'
+	);
+});
+
+test('an example on the empty screen runs it', async ({ page }) => {
+	await page.goto('/');
+	await page.getByRole('button', { name: '18% gst on 1000' }).click();
+	await expect(page.getByLabel('Smart converter input')).toHaveValue('18% gst on 1000');
+	await expect(page.locator('.multi-row.headline')).toContainText('1180');
+	await expect(page.locator('.result-card')).toContainText('CGST and SGST @ 9% each');
+});
+
+test('history keeps an answer and runs it again', async ({ page }) => {
+	await page.goto('/');
+	const bar = page.getByLabel('Smart converter input');
+	await bar.fill('12 km to mi');
+	await expect(page.locator('.result-card .num')).toHaveText('7.45645');
+	await bar.press('Enter');
+	await bar.press('Escape');
+	await expect(bar).toHaveValue('');
+
+	await page.getByRole('button', { name: 'History', exact: true }).click();
+	await page.locator('.history .entry').first().click();
+	await expect(bar).toHaveValue('12 km to mi');
+	await expect(page.locator('.history')).toBeHidden();
+});
+
+test('keyboard reaches the bar and steps through categories', async ({ page }) => {
+	await page.goto('/');
+	await page.getByRole('button', { name: 'Theme: system. Click to change.' }).focus();
+	await page.keyboard.press('Control+k');
+	await expect(page.getByLabel('Smart converter input')).toBeFocused();
+	await page.keyboard.press('Alt+ArrowDown');
+	await expect(page.getByRole('heading', { level: 2, name: 'Area' })).toBeVisible();
+	await page.keyboard.press('Alt+ArrowUp');
+	await expect(page.getByRole('heading', { level: 2, name: 'Length' })).toBeVisible();
+});
+
+test('a theme saved before the rename is applied before first paint', async ({ page }) => {
+	await page.addInitScript(() => localStorage.setItem('almanac.theme.v1', '"dark"'));
+	await page.goto('/');
+	await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+});
+
+test('phones pick a category from a sheet and never scroll sideways', async ({ page }) => {
+	await page.setViewportSize({ width: 320, height: 640 });
+	await page.goto('/?q=remove+18%25+gst+from+1180');
+	await expect(page.locator('.result-card')).toContainText('base amount');
+
+	const rail = page.getByRole('navigation', { name: 'Unit categories' });
+	await expect(rail).toBeHidden();
+	await page.getByRole('button', { name: 'Categories', exact: true }).click();
+	await rail.getByRole('button', { name: 'Temperature' }).click();
+	await expect(rail).toBeHidden();
+	await expect(page.getByRole('heading', { level: 2, name: 'Temperature' })).toBeVisible();
+
+	const overflow = await page.evaluate(
+		() => document.documentElement.scrollWidth - document.documentElement.clientWidth
+	);
+	expect(overflow).toBeLessThanOrEqual(0);
+});
+
+test('re-formatting an answer does not drag the grid back from another category', async ({
+	page
+}) => {
+	await page.goto('/');
+	await page.getByLabel('Smart converter input').fill('12 km to mi');
+	await expect(page.locator('.result-card .num')).toHaveText('7.45645');
+	await page.getByRole('button', { name: 'Mass' }).click();
+	await page.getByRole('button', { name: 'Fewer digits' }).click();
+	await expect(page.locator('.result-card .num')).toHaveText('7.4565');
+	await expect(page.getByRole('heading', { level: 2, name: 'Mass' })).toBeVisible();
 });

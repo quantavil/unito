@@ -1,8 +1,13 @@
 <script lang="ts">
-	let { isOpen = $bindable(false), onselect } = $props<{
+	import Icon from '#lib/ui/Icon.svelte';
+
+	let {
+		isOpen = $bindable(false),
+		onselect
+	}: {
 		isOpen: boolean;
 		onselect?: (val: string) => void;
-	}>();
+	} = $props();
 
 	// Native <dialog>.showModal() gives us the focus trap, Esc-to-close, focus
 	// restore, and inert background for free — none of it worth hand-rolling.
@@ -14,61 +19,86 @@
 		else if (!isOpen && dialogEl.open) dialogEl.close();
 	});
 
-	const examples = [
+	const examples: { title: string; items: [label: string, code: string][] }[] = [
 		{
-			title: 'Unit Conversions',
+			title: 'Units',
 			items: [
-				{ label: 'Length', code: '12 km to mi' },
-				{ label: 'Temperature', code: '32 c to f' },
-				{ label: 'Mass / Weight', code: '5 kg to lbs' },
-				{ label: 'Fuel Economy', code: '10 l/100km to mpg' }
+				['Length', '12 km to mi'],
+				['Temperature', '72 f to c'],
+				['Several targets', '10 km to mi, ft, m'],
+				['Compound input', '5 ft 10 in to cm'],
+				['Fuel economy', '10 l/100km to mpg']
 			]
 		},
 		{
-			title: 'Live Currency Exchange',
+			title: 'Money',
 			items: [
-				{ label: 'USD to Euro', code: '100 usd to eur' },
-				{ label: 'Lek to Dollar (uppercase clash)', code: '500 ALL to USD' },
-				{ label: 'Pound to Yen', code: '25 gbp to jpy' }
+				['Live rates', '100 usd to eur'],
+				['Lakh and crore', '2 lakh inr to usd'],
+				['Uppercase for clashes', '500 ALL to USD']
 			]
 		},
 		{
-			title: 'Date Math & Durations',
+			title: 'Percent',
 			items: [
-				{ label: 'Date Arithmetic', code: 'today + 45 days' },
-				{ label: 'Subtractions', code: '2026-07-18 - 3 weeks' },
-				{ label: 'Time between Dates', code: 'today to 2026-12-25' },
-				{ label: 'Weekday Lookup', code: '2026-12-25' }
+				['Percent of', '15% of 240'],
+				['Discount', '20% off 1500'],
+				['Share', 'what % of 80 is 20'],
+				['Change', '% change 80 to 100']
 			]
 		},
 		{
-			title: 'Numerals',
+			title: 'GST',
 			items: [
-				{ label: 'Number to words', code: '1234 to words' },
-				{ label: 'Number to Roman', code: '2026 to roman' },
-				{ label: 'Roman to number', code: 'mcmxcix to number' },
-				{ label: 'Indian scale', code: '2500000 to crore' },
-				{ label: 'Decimal to fraction', code: '0.375 to fraction' }
+				['Add GST', '18% gst on 1000'],
+				['Added with a plus', '1000 + 18% gst'],
+				['Take GST out', 'remove 18% gst from 1180']
 			]
 		},
 		{
-			title: 'Number Bases',
+			title: 'Time zones',
 			items: [
-				{ label: 'Decimal to hex', code: '255 to hex' },
-				{ label: 'Several at once', code: '255 to hex, bin, oct' },
-				{ label: 'Hex to decimal', code: '0xff to dec' },
-				{ label: 'Binary in', code: '0b1010 to hex' }
+				['Between zones', '3pm ist to pst'],
+				['By city', 'noon london to new york'],
+				['24-hour clock', '15:00 to utc'],
+				['Time now', 'now in tokyo']
 			]
 		},
 		{
-			title: 'Math Expressions & Units',
+			title: 'Dates',
 			items: [
-				{ label: 'Combined Units', code: '5 ft + 10 in in cm' },
-				{ label: 'Percentages', code: '15% of 240' },
-				{ label: 'Calculations', code: '1200 * 1.15' },
-				{ label: 'Complex Math', code: 'sin(45 deg) + 2^3' }
+				['Add time', 'today + 90 days'],
+				['Countdown', 'days until 1 jan'],
+				['Days since', 'days since 25 dec'],
+				['Weekday', '2027-01-26']
+			]
+		},
+		{
+			title: 'Numbers',
+			items: [
+				['Hex, binary, octal', '255 to hex, bin, oct'],
+				['Words', '1234 to words'],
+				['Roman', '2027 to roman'],
+				['Fraction', '0.375 to fraction']
+			]
+		},
+		{
+			title: 'Calculator',
+			items: [
+				['Arithmetic', '1200 * 1.15'],
+				['Unit maths', '100 km / 2 h to mph'],
+				['Functions', 'sin(45 deg) + 2^3']
 			]
 		}
+	];
+
+	const keys: [keys: string[], action: string][] = [
+		[['/'], 'Jump to the smart bar (also Ctrl or ⌘ + K)'],
+		[['↑', '↓'], 'Move through unit suggestions'],
+		[['Enter'], 'Copy the answer and keep it in history'],
+		[['Esc'], 'Clear the bar'],
+		[['Alt', '↑', '↓'], 'Previous or next category'],
+		[['?'], 'Open this guide']
 	];
 </script>
 
@@ -80,54 +110,186 @@
 		// a click landing on the dialog itself (not its content) is the backdrop
 		if (e.target === dialogEl) isOpen = false;
 	}}
-	aria-labelledby="modal-title"
+	aria-labelledby="help-title"
 >
 	<div class="modal-content">
 		<div class="modal-header">
-			<h2 id="modal-title">How to use Almanac</h2>
-			<button class="close-btn" onclick={() => (isOpen = false)} aria-label="Close guide">×</button>
+			<h2 id="help-title">How to use Unito</h2>
+			<button class="btn ghost icon" onclick={() => (isOpen = false)} aria-label="Close guide">
+				<Icon name="close" size={20} />
+			</button>
 		</div>
 
 		<div class="modal-body">
 			<p class="intro">
-				Almanac is a keyboard-first converter and calculator. Type any expression below, and the app
-				will instantly parse and compute the result. Click any example below to try it!
+				Write what you want in the bar, the way you would say it. Pick an example to try it. Typing
+				anywhere on the page goes straight to the bar.
 			</p>
 
-			<div class="examples-grid">
-				{#each examples as group}
-					<div class="example-group">
+			<div class="examples">
+				{#each examples as group (group.title)}
+					<section>
 						<h3>{group.title}</h3>
 						<ul>
-							{#each group.items as item}
+							{#each group.items as [label, code] (code)}
 								<li>
-									<span class="ex-label">{item.label}:</span>
 									<button
 										class="ex-code"
 										onclick={() => {
-											if (onselect) onselect(item.code);
+											onselect?.(code);
 											isOpen = false;
 										}}
 									>
-										<code>{item.code}</code>
+										<code>{code}</code>
+										<span>{label}</span>
 									</button>
 								</li>
 							{/each}
 						</ul>
-					</div>
+					</section>
 				{/each}
 			</div>
 
-			<div class="example-group shortcuts">
+			<section class="keys">
 				<h3>Keyboard</h3>
-				<ul class="keys">
-					<li><kbd>/</kbd> focus the smart bar</li>
-					<li><kbd>↑</kbd> <kbd>↓</kbd> move through suggestions</li>
-					<li><kbd>Enter</kbd> copy the result and save it to history</li>
-					<li><kbd>Esc</kbd> clear the smart bar</li>
-					<li>Any other key starts typing straight into the bar</li>
-				</ul>
-			</div>
+				<dl>
+					{#each keys as [combo, action] (action)}
+						<div>
+							<dt>
+								{#each combo as k (k)}<kbd>{k}</kbd>{/each}
+							</dt>
+							<dd>{action}</dd>
+						</div>
+					{/each}
+				</dl>
+			</section>
 		</div>
 	</div>
 </dialog>
+
+<style>
+	dialog {
+		width: min(52rem, 100% - 1.5rem);
+		max-width: none;
+		max-height: min(46rem, 100dvh - 1.5rem);
+		padding: 0;
+		overflow: hidden;
+		border: 1px solid var(--line-strong);
+		border-radius: var(--r-3);
+		background: var(--surface);
+		color: var(--ink);
+		box-shadow: var(--lift);
+		opacity: 0;
+		translate: 0 12px;
+		transition:
+			opacity 200ms var(--ease),
+			translate 200ms var(--ease),
+			overlay 200ms allow-discrete,
+			display 200ms allow-discrete;
+	}
+	dialog[open] {
+		display: flex;
+		opacity: 1;
+		translate: 0 0;
+		@starting-style {
+			opacity: 0;
+			translate: 0 12px;
+		}
+	}
+	dialog::backdrop {
+		background: oklch(0.12 0.02 265 / 55%);
+	}
+	.modal-content {
+		display: flex;
+		flex-direction: column;
+		width: 100%;
+		min-height: 0;
+	}
+	.modal-header {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--s-4);
+		padding: var(--s-3) var(--s-3) var(--s-3) var(--s-5);
+		border-bottom: 1px solid var(--line);
+	}
+	h2 {
+		font-size: var(--text-xl);
+		font-weight: 600;
+		font-stretch: 90%;
+		letter-spacing: -0.01em;
+	}
+	.modal-body {
+		overflow-y: auto;
+		overscroll-behavior: contain;
+		padding: var(--s-4) var(--s-5) var(--s-5);
+	}
+	.intro {
+		color: var(--ink-2);
+		max-width: 60ch;
+	}
+	.examples {
+		columns: 2 18rem;
+		column-gap: var(--s-6);
+		margin-top: var(--s-4);
+	}
+	section {
+		break-inside: avoid;
+		margin-bottom: var(--s-4);
+	}
+	h3 {
+		margin-bottom: var(--s-1);
+		font-size: var(--text-s);
+		font-weight: 650;
+	}
+	.ex-code {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--s-3);
+		width: 100%;
+		min-height: var(--control);
+		padding: var(--s-1) var(--s-2);
+		border: 0;
+		border-top: 1px solid var(--line);
+		background: none;
+		text-align: left;
+	}
+	.ex-code:hover {
+		background: var(--signal-wash);
+	}
+	code {
+		font: 500 var(--text-s) var(--mono);
+	}
+	.ex-code span {
+		color: var(--ink-2);
+		font-size: var(--text-xs);
+		text-align: right;
+	}
+	.keys {
+		margin: var(--s-2) 0 0;
+	}
+	dl {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+		column-gap: var(--s-6);
+		margin: 0;
+	}
+	dl div {
+		display: flex;
+		align-items: center;
+		gap: var(--s-3);
+		padding-block: var(--s-2);
+		border-top: 1px solid var(--line);
+		font-size: var(--text-s);
+	}
+	dt {
+		display: flex;
+		gap: 3px;
+		min-width: 6.5rem;
+	}
+	dd {
+		margin: 0;
+		color: var(--ink-2);
+	}
+</style>

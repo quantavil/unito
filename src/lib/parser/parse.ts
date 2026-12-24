@@ -1,6 +1,24 @@
-import { findUnit, searchUnits, type Category, type Unit, type UnitRef } from '../registry';
-import { fromRoman } from '../numerals/numerals';
+import {
+	findUnit,
+	findUnitPair,
+	findUnits,
+	searchUnits,
+	type Category,
+	type Unit,
+	type UnitRef
+} from '../registry/index.ts';
+import { fromRoman } from '../numerals/numerals.ts';
+import type { DurationUnit } from '../date/datemath.ts';
+import {
+	detectGst,
+	detectPercent,
+	detectTime,
+	type GstParsed,
+	type PercentParsed,
+	type TimeParsed
+} from './phrases.ts';
 
+export type { GstParsed, PercentParsed, TimeParsed };
 export type BaseTarget = 'dec' | 'hex' | 'bin' | 'oct';
 
 export interface FastConvert {
@@ -10,17 +28,23 @@ export interface FastConvert {
 	toId: string;
 }
 
-export interface DateMathParsed {
-	kind: 'date_math';
-	subkind: 'arithmetic' | 'difference' | 'weekday';
-	baseDate?: string;
-	operator?: '+' | '-';
-	durationVal?: number;
-	durationUnit?: 'day' | 'week' | 'month' | 'year';
-	startDate?: string;
-	endDate?: string;
-	targetDate?: string;
-}
+export type DateMathParsed = { kind: 'date_math' } & (
+	| {
+			subkind: 'arithmetic';
+			baseDate: string;
+			operator: '+' | '-';
+			durationVal: number;
+			durationUnit: DurationUnit;
+	  }
+	| {
+			subkind: 'difference';
+			startDate: string;
+			endDate: string;
+			/** "days until/since": a year-less date rolls to the next/previous year */
+			roll?: 'forward' | 'back';
+	  }
+	| { subkind: 'weekday'; targetDate: string }
+);
 
 export type Parsed =
 	| { kind: 'empty' }
@@ -36,7 +60,10 @@ export type Parsed =
 	/** the target is unambiguous but the input isn't usable — say so here rather
 	 *  than letting it fall through to mathjs and surface as "Unknown symbol" */
 	| { kind: 'error'; message: string }
-	| DateMathParsed;
+	| DateMathParsed
+	| PercentParsed
+	| GstParsed
+	| TimeParsed;
 
 const NUMBER_RE = /^-?[\d,]*\.?\d+(e-?\d+)?$/i;
 const ARITH_RE = /^[\d\s.,+\-*/^()eE%]+$/;
@@ -50,7 +77,10 @@ function isUnitish(s: string): boolean {
  *  A trailing comma ("mi,") yields one target, so typing the separator doesn't
  *  break the live result. */
 function splitTargets(s: string): string[] {
-	return s.split(',').map((t) => t.trim()).filter(Boolean);
+	return s
+		.split(',')
+		.map((t) => t.trim())
+		.filter(Boolean);
 }
 
 /** Indian scale words: "2 lakh" -> 200000, "1.5 crore" -> 15000000. Runs until
@@ -71,16 +101,18 @@ function expandScaleWords(s: string): string {
 
 /** "5'10\"" / "5 ft 10 in" / "5 feet 10" -> "5 ft 10 in" for the engine to bridge. */
 function expandFeetInches(s: string): string {
-	return s
-		// symbol form: 5'10", 5′10″ — the inch mark is optional
-		.replace(/(\d+(?:\.\d+)?)\s*['′’]\s*(\d+(?:\.\d+)?)\s*["″”]?/g, '$1 ft $2 in')
-		// word form: require a space before the inches number so unit-with-digit
-		// tokens like "ft2" (square foot) aren't split into "ft 2 in". The trailing
-		// inch word (and its space) stays optional so "5 ft 10 to cm" keeps its space.
-		.replace(
-			/\b(\d+(?:\.\d+)?)\s*(?:ft|feet|foot)\s+(\d+(?:\.\d+)?)(?:\s*(?:inches|inch|in))?\b/gi,
-			'$1 ft $2 in'
-		);
+	return (
+		s
+			// symbol form: 5'10", 5′10″ — the inch mark is optional
+			.replace(/(\d+(?:\.\d+)?)\s*['′’]\s*(\d+(?:\.\d+)?)\s*["″”]?/g, '$1 ft $2 in')
+			// word form: require a space before the inches number so unit-with-digit
+			// tokens like "ft2" (square foot) aren't split into "ft 2 in". The trailing
+			// inch word (and its space) stays optional so "5 ft 10 to cm" keeps its space.
+			.replace(
+				/\b(\d+(?:\.\d+)?)\s*(?:ft|feet|foot)\s+(\d+(?:\.\d+)?)(?:\s*(?:inches|inch|in))?\b/gi,
+				'$1 ft $2 in'
+			)
+	);
 }
 
 function expandPercentages(s: string): string {
@@ -89,7 +121,8 @@ function expandPercentages(s: string): string {
 		/(\d+(?:\.\d+)?)\s*(?:%|percent|pct)\s+of\s+(.+?)(?=\s+(?:to|in|as)\b|$)/gi,
 		'($2) * ($1 / 100)'
 	);
-	const addSubRe = /([a-z0-9\s.,+\-*/^()!]+?)\s*([+-])\s*(\d+(?:\.\d+)?)\s*%(?=\s+(?:to|in|as)\b|\s*[+-]|\s*\)|$)/i;
+	const addSubRe =
+		/([a-z0-9\s.,+\-*/^()!]+?)\s*([+-])\s*(\d+(?:\.\d+)?)\s*%(?=\s+(?:to|in|as)\b|\s*[+-]|\s*\)|$)/i;
 	while (addSubRe.test(res)) {
 		res = res.replace(addSubRe, '($1) * (1 $2 ($3 / 100))');
 	}
@@ -99,19 +132,15 @@ function expandPercentages(s: string): string {
 	return res;
 }
 
-function findSourceUnit(expr: string): UnitRef | null {
-	const words = expr.trim().split(/\s+/);
-	const lastWord = words[words.length - 1];
-	if (lastWord) {
-		return findUnit(lastWord);
-	}
-	return null;
+/** Every reading of the unit at the end of `expr` ("12 pt" is a pint or a point). */
+function findSourceUnits(expr: string): UnitRef[] {
+	const lastWord = expr.trim().split(/\s+/).at(-1);
+	return lastWord ? findUnits(lastWord) : [];
 }
 
 /** Units within one category whose name/symbol/alias contains the partial target,
- *  excluding `exclude` (the source unit — converting it to itself is a no-op).
- *  Capped to `limit` so the dropdown and its keyboard nav see the same list. */
-function searchCategoryUnits(category: Category, target: string, exclude: Unit, limit = 5): UnitRef[] {
+ *  excluding `exclude` (the source unit — converting it to itself is a no-op). */
+function searchCategoryUnits(category: Category, target: string, exclude: Unit): UnitRef[] {
 	const q = target.trim().toLowerCase();
 	return category.units
 		.filter((unit) => {
@@ -120,13 +149,27 @@ function searchCategoryUnits(category: Category, target: string, exclude: Unit, 
 			const hay = [unit.name, unit.symbol, unit.id, ...unit.aliases];
 			return hay.some((h) => h.toLowerCase().includes(q));
 		})
-		.slice(0, limit)
 		.map((unit) => ({ category, unit }));
 }
 
+/** a1, b1, a2, b2…: every reading of an ambiguous unit stays visible */
+function interleave<T>(lists: T[][]): T[] {
+	const longest = Math.max(0, ...lists.map((l) => l.length));
+	return Array.from({ length: longest }, (_, i) => lists.flatMap((l) => l.slice(i, i + 1))).flat();
+}
+
 export function parse(raw: string): Parsed {
-	let q = raw.replace(/→/g, ' to ');
-	q = expandFeetInches(q);
+	const arrows = raw.replace(/→/g, ' to ');
+
+	// sentence idioms first: the percentage expansion below would rewrite them
+	const sentence = expandScaleWords(arrows)
+		.replace(/\s+/g, ' ')
+		.trim()
+		.replace(/\s*[?=]+$/, '');
+	const idiom = detectTime(sentence) ?? detectGst(sentence) ?? detectPercent(sentence);
+	if (idiom) return idiom;
+
+	let q = expandFeetInches(arrows);
 	q = expandPercentages(q);
 	q = expandScaleWords(q).replace(/\s+/g, ' ').trim();
 
@@ -151,14 +194,17 @@ export function parse(raw: string): Parsed {
 		const exactTarget = findUnit(target);
 
 		if (!exactTarget || target === '') {
-			const source = findSourceUnit(expr);
+			const sources = findSourceUnits(expr);
 			let matches: UnitRef[] = [];
-			if (source) {
-				matches = searchCategoryUnits(source.category, target, source.unit);
+			if (sources.length) {
+				// capped so the dropdown and its keyboard nav see the same list
+				matches = interleave(
+					sources.map((s) => searchCategoryUnits(s.category, target, s.unit))
+				).slice(0, 5);
 			} else if (target) {
 				matches = searchUnits(target);
 			}
-			if (matches.length || (target === '' && source)) {
+			if (matches.length || (target === '' && sources.length)) {
 				return { kind: 'lookup_target', expr, target, matches };
 			}
 		}
@@ -171,14 +217,20 @@ export function parse(raw: string): Parsed {
 	let split: { index: number; length: number } | null = null;
 	while ((match = kw.exec(q))) {
 		const parts = splitTargets(q.slice(match.index + match[0].length));
-		if (parts.length && parts.every(isUnitish)) split = { index: match.index, length: match[0].length };
+		if (parts.length && parts.every(isUnitish))
+			split = { index: match.index, length: match[0].length };
 	}
 
 	if (split) {
 		const expr = q.slice(0, split.index).trim();
 		const targets = splitTargets(q.slice(split.index + split.length));
 		if (targets.length > 1) {
-			return { kind: 'convert_multi', expr, targets, fasts: targets.map((t) => detectFast(expr, t)) };
+			return {
+				kind: 'convert_multi',
+				expr,
+				targets,
+				fasts: targets.map((t) => detectFast(expr, t))
+			};
 		}
 		const target = targets[0];
 		const fast = detectFast(expr, target);
@@ -188,7 +240,9 @@ export function parse(raw: string): Parsed {
 	if (ARITH_RE.test(q)) return { kind: 'expression', expr: q };
 
 	const exact = findUnit(q);
-	const matches = exact ? [exact, ...searchUnits(q).filter((m) => m.unit !== exact.unit)] : searchUnits(q);
+	const matches = exact
+		? [exact, ...searchUnits(q).filter((m) => m.unit !== exact.unit)]
+		: searchUnits(q);
 	if (matches.length && !/\d/.test(q)) return { kind: 'lookup', query: q, matches };
 
 	return { kind: 'expression', expr: q };
@@ -197,10 +251,9 @@ export function parse(raw: string): Parsed {
 function detectFast(expr: string, target: string): FastConvert | undefined {
 	const m = expr.match(/^(-?[\d,]*\.?\d+)\s*(.+)$/);
 	if (!m) return undefined;
-	const from = findUnit(m[2]);
-	const to = findUnit(target);
-	if (!from || !to) return undefined;
-	if (from.category.id !== to.category.id) return undefined;
+	const pair = findUnitPair(m[2], target);
+	if (!pair) return undefined;
+	const { from, to } = pair;
 	return {
 		value: parseFloat(m[1].replace(/,/g, '')),
 		categoryId: from.category.id,
@@ -210,10 +263,14 @@ function detectFast(expr: string, target: string): FastConvert | undefined {
 }
 
 const BASE_ALIASES: Record<string, BaseTarget> = {
-	dec: 'dec', decimal: 'dec',
-	hex: 'hex', hexadecimal: 'hex',
-	bin: 'bin', binary: 'bin',
-	oct: 'oct', octal: 'oct'
+	dec: 'dec',
+	decimal: 'dec',
+	hex: 'hex',
+	hexadecimal: 'hex',
+	bin: 'bin',
+	binary: 'bin',
+	oct: 'oct',
+	octal: 'oct'
 };
 
 /** Number-base conversions: "0xff to dec", "255 to hex, bin", "0b1010 to hex/dec". */
@@ -232,13 +289,19 @@ function detectBase(q: string): Parsed | null {
 	// left side is a base-conversion error, not an unknown unit
 	const lhs = m[1].toLowerCase().replace(/,/g, '');
 	if (!/^(0x[0-9a-f]+|0b[01]+|0o[0-7]+|-?\d+)$/.test(lhs))
-		return { kind: 'error', message: 'Base conversion needs a whole number, e.g. 255, 0xff or 0b1010' };
+		return {
+			kind: 'error',
+			message: 'Base conversion needs a whole number, e.g. 255, 0xff or 0b1010'
+		};
 
 	// Number() handles the 0x/0b/0o prefixes natively; beyond 2^53 the digits
 	// would silently round, so refuse rather than lie.
 	const value = Number(lhs);
 	if (!Number.isSafeInteger(value))
-		return { kind: 'error', message: 'Number too large to convert exactly (max 9,007,199,254,740,991)' };
+		return {
+			kind: 'error',
+			message: 'Number too large to convert exactly (max 9,007,199,254,740,991)'
+		};
 	return { kind: 'base', value, targets };
 }
 
@@ -302,7 +365,7 @@ function isDateString(s: string): boolean {
 	return false;
 }
 
-function normalizeDurationUnit(u: string): 'day' | 'week' | 'month' | 'year' {
+function normalizeDurationUnit(u: string): DurationUnit {
 	const clean = u.toLowerCase();
 	if (clean.startsWith('day')) return 'day';
 	if (clean.startsWith('week') || clean.startsWith('wk')) return 'week';
@@ -310,7 +373,32 @@ function normalizeDurationUnit(u: string): 'day' | 'week' | 'month' | 'year' {
 	return 'year';
 }
 
-function detectDateMath(q: string): Parsed | null {
+/** "days until 25 dec", "days since 2026-01-01", "days between A and B". */
+function detectDayCount(q: string): DateMathParsed | null {
+	const between = q.match(/^(?:how many )?days between (.+?) and (.+)$/i);
+	if (between && isDateString(between[1]) && isDateString(between[2]))
+		return {
+			kind: 'date_math',
+			subkind: 'difference',
+			startDate: between[1],
+			endDate: between[2]
+		};
+	const m = q.match(/^(?:how many )?days (until|till|since) (.+)$/i);
+	if (!m || !isDateString(m[2])) return null;
+	const since = m[1].toLowerCase() === 'since';
+	return {
+		kind: 'date_math',
+		subkind: 'difference',
+		startDate: since ? m[2] : 'today',
+		endDate: since ? 'today' : m[2],
+		roll: since ? 'back' : 'forward'
+	};
+}
+
+function detectDateMath(q: string): DateMathParsed | null {
+	const dayCount = detectDayCount(q);
+	if (dayCount) return dayCount;
+
 	// 1. Date Diff: <date1> to <date2>
 	const toSplit = q.split(/\s+to\s+/i);
 	if (toSplit.length === 2) {

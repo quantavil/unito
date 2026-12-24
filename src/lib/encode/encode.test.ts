@@ -1,12 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import {
-	textToBase64,
-	base64ToText,
-	textToUrl,
-	urlToText,
-	textToHex,
-	hexToText
-} from './encode';
+import { textToBase64, base64ToText, textToUrl, urlToText, textToHex, hexToText } from './encode';
 
 describe('base64', () => {
 	it('round-trips ASCII and Unicode', () => {

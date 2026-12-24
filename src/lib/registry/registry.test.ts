@@ -21,7 +21,11 @@ describe('round-trips', () => {
 	it('every linear unit round-trips through its base', () => {
 		for (const cat of Object.values(categories)) {
 			for (const u of cat.units) {
-				close(convert(convert(7.3, cat.id, u.id, cat.units[0].id), cat.id, cat.units[0].id, u.id), 7.3, 1e-9);
+				close(
+					convert(convert(7.3, cat.id, u.id, cat.units[0].id), cat.id, cat.units[0].id, u.id),
+					7.3,
+					1e-9
+				);
 			}
 		}
 	});

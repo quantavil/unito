@@ -25,7 +25,7 @@ export async function copyText(text: string): Promise<boolean> {
 	document.body.appendChild(textArea);
 	textArea.focus();
 	textArea.select();
-	let successful = false;
+	let successful: boolean;
 	try {
 		successful = document.execCommand('copy');
 	} catch {

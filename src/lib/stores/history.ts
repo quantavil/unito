@@ -1,4 +1,4 @@
-import { persisted } from './persisted';
+import { persisted } from './persisted.ts';
 
 export interface HistoryEntry {
 	query: string;
@@ -12,9 +12,15 @@ export function pushEntry(list: HistoryEntry[], entry: HistoryEntry): HistoryEnt
 }
 
 export const history = persisted<HistoryEntry[]>(
-	'almanac.history.v1',
+	'unito.history.v1',
 	[],
-	(v) => Array.isArray(v) && v.every((e) => e && typeof e.query === 'string' && typeof e.result === 'string')
+	(v) =>
+		Array.isArray(v) &&
+		v.every(
+			(e: Partial<HistoryEntry> | null) =>
+				e && typeof e.query === 'string' && typeof e.result === 'string'
+		),
+	'almanac.history.v1'
 );
 
 export function recordHistory(query: string, result: string): void {

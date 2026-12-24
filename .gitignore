@@ -28,3 +28,8 @@ vite.config.ts.timestamp-*
 /test-results
 /playwright-report
 /coverage
+
+# Tool caches
+/.svelte-check
+/.vitest
+.eslintcache

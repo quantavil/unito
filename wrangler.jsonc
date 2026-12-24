@@ -1,0 +1,6 @@
+{
+	"$schema": "https://unpkg.com/wrangler@4/config-schema.json",
+	"name": "unito",
+	"pages_build_output_dir": "build",
+	"compatibility_date": "2026-12-01"
+}

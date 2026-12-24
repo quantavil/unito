@@ -1,26 +1,39 @@
 <script lang="ts">
-	import { addDuration, diffDaysLabel, formatLongDate, resolveDate, type DurationUnit } from '$lib/date/datemath';
+	import {
+		addDuration,
+		diffDaysLabel,
+		formatLongDate,
+		resolveDate,
+		type DurationUnit
+	} from '#lib/date/datemath.ts';
+	import { zonedToUtc } from '#lib/date/timezone.ts';
+	import { copyWithToast } from '#lib/clipboard.ts';
+	import Icon from '#lib/ui/Icon.svelte';
+
+	// local calendar date and time; toISOString alone would give the UTC day
+	const localIso = (ms: number) =>
+		new Date(ms - new Date(ms).getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 
 	// State for duration calculator
-	let startStr = $state(new Date().toISOString().slice(0, 10));
-	let endStr = $state(new Date(Date.now() + 86400000).toISOString().slice(0, 10));
+	let startStr = $state(localIso(Date.now()).slice(0, 10));
+	let endStr = $state(localIso(Date.now() + 30 * 86400000).slice(0, 10));
 
 	const durationResult = $derived.by(() => {
 		const d1 = resolveDate(startStr);
 		const d2 = resolveDate(endStr);
-		if (!d1 || !d2) return 'Invalid Dates';
+		if (!d1 || !d2) return 'Pick two dates';
 		return diffDaysLabel(d1, d2);
 	});
 
 	// State for arithmetic calculator
-	let baseStr = $state(new Date().toISOString().slice(0, 10));
-	let offsetVal = $state(1);
+	let baseStr = $state(localIso(Date.now()).slice(0, 10));
+	let offsetVal = $state(90);
 	let offsetUnit = $state<DurationUnit>('day');
 	let offsetOp = $state<'+' | '-'>('+');
 
 	const arithmeticResult = $derived.by(() => {
 		const base = resolveDate(baseStr);
-		if (!base) return 'Invalid Date';
+		if (!base || !Number.isFinite(offsetVal)) return 'Pick a date and an amount';
 		return formatLongDate(addDuration(base, offsetVal, offsetUnit, offsetOp));
 	});
 
@@ -35,8 +48,8 @@
 	function onTimestampInput(e: Event) {
 		const val = (e.currentTarget as HTMLInputElement).value;
 		timestampStr = val;
-		const seconds = parseInt(val);
-		if (!isNaN(seconds)) calendarStr = toUtcString(seconds * 1000);
+		const ms = parseInt(val) * 1000;
+		if (!Number.isNaN(new Date(ms).getTime())) calendarStr = toUtcString(ms);
 	}
 
 	function onCalendarInput(e: Event) {
@@ -52,133 +65,97 @@
 
 	// State for timezone converter
 	const MAJOR_TIMEZONES = [
-		{ id: 'local', label: 'Local Time' },
+		{ id: 'local', label: 'Your local time' },
 		{ id: 'UTC', label: 'UTC / GMT' },
-		{ id: 'America/New_York', label: 'EST/EDT (New York)' },
-		{ id: 'America/Chicago', label: 'CST/CDT (Chicago)' },
-		{ id: 'America/Denver', label: 'MST/MDT (Denver)' },
-		{ id: 'America/Los_Angeles', label: 'PST/PDT (Los Angeles)' },
-		{ id: 'Europe/London', label: 'GMT/BST (London)' },
-		{ id: 'Europe/Paris', label: 'CET/CEST (Paris)' },
-		{ id: 'Europe/Moscow', label: 'MSK (Moscow)' },
-		{ id: 'Asia/Kolkata', label: 'IST (India)' },
-		{ id: 'Asia/Dubai', label: 'GST (Dubai)' },
-		{ id: 'Asia/Singapore', label: 'SGT (Singapore)' },
-		{ id: 'Asia/Tokyo', label: 'JST (Tokyo)' },
-		{ id: 'Australia/Sydney', label: 'AEST/AEDT (Sydney)' },
-		{ id: 'Pacific/Auckland', label: 'NZST/NZDT (Auckland)' }
+		{ id: 'America/New_York', label: 'New York (ET)' },
+		{ id: 'America/Chicago', label: 'Chicago (CT)' },
+		{ id: 'America/Denver', label: 'Denver (MT)' },
+		{ id: 'America/Los_Angeles', label: 'Los Angeles (PT)' },
+		{ id: 'Europe/London', label: 'London (GMT/BST)' },
+		{ id: 'Europe/Paris', label: 'Paris (CET)' },
+		{ id: 'Europe/Moscow', label: 'Moscow (MSK)' },
+		{ id: 'Asia/Kolkata', label: 'India (IST)' },
+		{ id: 'Asia/Dubai', label: 'Dubai (GST)' },
+		{ id: 'Asia/Singapore', label: 'Singapore (SGT)' },
+		{ id: 'Asia/Tokyo', label: 'Tokyo (JST)' },
+		{ id: 'Australia/Sydney', label: 'Sydney (AET)' },
+		{ id: 'Pacific/Auckland', label: 'Auckland (NZT)' }
 	];
 
-	const getLocalIso = () => {
-		const offset = new Date().getTimezoneOffset() * 60000;
-		return new Date(Date.now() - offset).toISOString().slice(0, 16);
-	};
-
-	let tzSourceStr = $state(getLocalIso());
+	let tzSourceStr = $state(localIso(Date.now()));
 	let tzSource = $state('local');
 	let tzTarget = $state('UTC');
 
-	// Throws on an invalid timeZone; the caller (tzResult) catches and reports it
-	// rather than silently treating the zone as UTC.
-	function getTzOffset(date: Date, timeZone: string): number {
-		const formatter = new Intl.DateTimeFormat('en-US', {
-			timeZone,
-			year: 'numeric', month: 'numeric', day: 'numeric',
-			hour: 'numeric', minute: 'numeric', second: 'numeric',
-			hour12: false
-		});
-		const parts = formatter.formatToParts(date);
-		const getPart = (type: string) => {
-			const p = parts.find(x => x.type === type);
-			return p ? parseInt(p.value) : 0;
-		};
-		const year = getPart('year');
-		const month = getPart('month') - 1;
-		const day = getPart('day');
-		const hour = getPart('hour') === 24 ? 0 : getPart('hour');
-		const minute = getPart('minute');
-		const second = getPart('second');
-		const localTime = Date.UTC(year, month, day, hour, minute, second);
-		const utcTime = Date.UTC(
-			date.getUTCFullYear(),
-			date.getUTCMonth(),
-			date.getUTCDate(),
-			date.getUTCHours(),
-			date.getUTCMinutes(),
-			date.getUTCSeconds()
-		);
-		return localTime - utcTime;
-	}
+	const zone = (id: string) =>
+		id === 'local' ? Intl.DateTimeFormat().resolvedOptions().timeZone : id;
 
 	const tzResult = $derived.by(() => {
-		if (!tzSourceStr) return 'Select Date & Time';
-		try {
-			const baseDate = new Date(tzSourceStr + ':00Z');
-			if (isNaN(baseDate.getTime())) return 'Invalid Date';
-			const resolvedFromZone = tzSource === 'local' ? Intl.DateTimeFormat().resolvedOptions().timeZone : tzSource;
-			const resolvedToZone = tzTarget === 'local' ? Intl.DateTimeFormat().resolvedOptions().timeZone : tzTarget;
-			// The offset has to be sampled at the real instant, not at the
-			// wall-clock-read-as-UTC one, or a conversion within a day of a DST
-			// change lands an hour out. One correction pass settles it.
-			let utcTime = baseDate.getTime() - getTzOffset(baseDate, resolvedFromZone);
-			utcTime = baseDate.getTime() - getTzOffset(new Date(utcTime), resolvedFromZone);
-			return new Date(utcTime).toLocaleDateString('en-US', {
-				timeZone: resolvedToZone,
-				weekday: 'long',
-				year: 'numeric',
-				month: 'long',
-				day: 'numeric',
-				hour: '2-digit',
-				minute: '2-digit',
-				hour12: true,
-				timeZoneName: 'short'
-			});
-		} catch {
-			return 'Conversion Error';
-		}
+		const wall = Date.parse(tzSourceStr + 'Z');
+		if (Number.isNaN(wall)) return 'Pick a date and time';
+		return zonedToUtc(wall, zone(tzSource)).toLocaleString('en-US', {
+			timeZone: zone(tzTarget),
+			weekday: 'short',
+			year: 'numeric',
+			month: 'short',
+			day: 'numeric',
+			hour: 'numeric',
+			minute: '2-digit',
+			timeZoneName: 'short'
+		});
 	});
 </script>
 
-<div class="date-panel">
-	<div class="panel-section">
-		<h3>Time Between Dates</h3>
-		<div class="input-row date-range-row">
-			<label class="field-wrap flex-1">
-				<span class="label">Start Date</span>
-				<input type="date" bind:value={startStr} />
-			</label>
-			<span class="to-label">to</span>
-			<label class="field-wrap flex-1">
-				<span class="label">End Date</span>
-				<input type="date" bind:value={endStr} />
-			</label>
-		</div>
-		<div class="output-row">
-			<span class="output-val">{durationResult}</span>
-		</div>
+{#snippet answer(text: string)}
+	<div class="answer">
+		<output>{text}</output>
+		<button
+			class="btn ghost icon"
+			title="Copy"
+			aria-label="Copy {text}"
+			onclick={() => void copyWithToast(text)}
+		>
+			<Icon name="copy" size={16} />
+		</button>
 	</div>
+{/snippet}
 
-	<div class="panel-section">
-		<h3>Add or Subtract Time</h3>
-		<div class="input-row wrap-mobile">
-			<label class="field-wrap base-date">
-				<span class="label">Start Date</span>
-				<input type="date" bind:value={baseStr} />
+<div class="date-panel">
+	<section aria-labelledby="d-between">
+		<h3 id="d-between">Time between dates</h3>
+		<div class="row">
+			<label>
+				<span>From</span>
+				<input class="field" type="date" bind:value={startStr} />
 			</label>
-			<label class="field-wrap op-select">
-				<span class="label">Operator</span>
-				<select bind:value={offsetOp}>
-					<option value="+">Add (+)</option>
-					<option value="-">Subtract (-)</option>
+			<label>
+				<span>To</span>
+				<input class="field" type="date" bind:value={endStr} />
+			</label>
+		</div>
+		{@render answer(durationResult)}
+	</section>
+
+	<section aria-labelledby="d-add">
+		<h3 id="d-add">Add or subtract time</h3>
+		<div class="row">
+			<label class="wide">
+				<span>Start date</span>
+				<input class="field" type="date" bind:value={baseStr} />
+			</label>
+			<label>
+				<span>Operation</span>
+				<select class="field" bind:value={offsetOp}>
+					<option value="+">Add</option>
+					<option value="-">Subtract</option>
 				</select>
 			</label>
-			<label class="field-wrap offset-val">
-				<span class="label">Amount</span>
-				<input type="number" min="0" bind:value={offsetVal} />
+			<label>
+				<span>Amount</span>
+				<input class="field" type="number" min="0" inputmode="numeric" bind:value={offsetVal} />
 			</label>
-			<label class="field-wrap unit-select">
-				<span class="label">Unit</span>
-				<select bind:value={offsetUnit}>
+			<label>
+				<span>Unit</span>
+				<select class="field" bind:value={offsetUnit}>
 					<option value="day">Days</option>
 					<option value="week">Weeks</option>
 					<option value="month">Months</option>
@@ -186,51 +163,112 @@
 				</select>
 			</label>
 		</div>
-		<div class="output-row">
-			<span class="output-val">{arithmeticResult}</span>
-		</div>
-	</div>
+		{@render answer(arithmeticResult)}
+	</section>
 
-	<div class="panel-section">
-		<h3>Timezone Converter</h3>
-		<div class="input-row wrap-mobile">
-			<label class="field-wrap flex-2">
-				<span class="label">Source Date & Time</span>
-				<input type="datetime-local" bind:value={tzSourceStr} />
+	<section aria-labelledby="d-zone">
+		<h3 id="d-zone">Time zones</h3>
+		<div class="row">
+			<label class="wide">
+				<span>Date and time</span>
+				<input class="field" type="datetime-local" bind:value={tzSourceStr} />
 			</label>
-			<label class="field-wrap flex-1">
-				<span class="label">From Timezone</span>
-				<select bind:value={tzSource}>
-					{#each MAJOR_TIMEZONES as tz}
+			<label>
+				<span>From zone</span>
+				<select class="field" bind:value={tzSource}>
+					{#each MAJOR_TIMEZONES as tz (tz.id)}
 						<option value={tz.id}>{tz.label}</option>
 					{/each}
 				</select>
 			</label>
-			<label class="field-wrap flex-1">
-				<span class="label">To Timezone</span>
-				<select bind:value={tzTarget}>
-					{#each MAJOR_TIMEZONES as tz}
+			<label>
+				<span>To zone</span>
+				<select class="field" bind:value={tzTarget}>
+					{#each MAJOR_TIMEZONES as tz (tz.id)}
 						<option value={tz.id}>{tz.label}</option>
 					{/each}
 				</select>
 			</label>
 		</div>
-		<div class="output-row">
-			<span class="output-val">{tzResult}</span>
-		</div>
-	</div>
+		{@render answer(tzResult)}
+	</section>
 
-	<div class="panel-section">
-		<h3>Unix Epoch Timestamp Converter</h3>
-		<div class="input-row wrap-mobile">
-			<label class="field-wrap flex-1">
-				<span class="label">Unix Timestamp (seconds)</span>
-				<input type="text" value={timestampStr} oninput={onTimestampInput} placeholder="e.g. 1784370200" />
+	<section aria-labelledby="d-epoch">
+		<h3 id="d-epoch">Unix timestamp</h3>
+		<div class="row">
+			<label>
+				<span>Seconds since 1970</span>
+				<input
+					class="field mono"
+					inputmode="numeric"
+					value={timestampStr}
+					oninput={onTimestampInput}
+				/>
 			</label>
-			<label class="field-wrap flex-1">
-				<span class="label">Calendar Date & Time (UTC)</span>
-				<input type="text" value={calendarStr} oninput={onCalendarInput} placeholder="e.g. 2026-07-18 16:19:46" />
+			<label>
+				<span>Date and time (UTC)</span>
+				<input class="field mono" value={calendarStr} oninput={onCalendarInput} />
 			</label>
 		</div>
-	</div>
+	</section>
 </div>
+
+<style>
+	.date-panel {
+		display: grid;
+		gap: var(--s-3);
+	}
+	section {
+		container-type: inline-size;
+		padding: var(--s-4);
+		border: 1px solid var(--line);
+		border-radius: var(--r-3);
+		background: var(--surface);
+	}
+	h3 {
+		margin-bottom: var(--s-3);
+		font-size: var(--text-m);
+		font-weight: 600;
+	}
+	.row {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+		gap: var(--s-3);
+	}
+	@container (width >= 36rem) {
+		.wide {
+			grid-column: span 2;
+		}
+	}
+	label {
+		display: grid;
+		gap: var(--s-1);
+		min-width: 0;
+		color: var(--ink-2);
+		font-size: var(--text-xs);
+		font-weight: 550;
+	}
+	label .field {
+		color: var(--ink);
+	}
+	.mono {
+		font-family: var(--mono);
+	}
+	.answer {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--s-3);
+		margin-top: var(--s-4);
+		padding-top: var(--s-3);
+		border-top: 1px solid var(--line);
+	}
+	output {
+		min-width: 0;
+		font-size: var(--text-xl);
+		font-weight: 600;
+		line-height: 1.3;
+		letter-spacing: -0.01em;
+		text-wrap: balance;
+	}
+</style>

@@ -1,18 +1,41 @@
-import { categories, convert, findUnit } from '../registry';
-import { formatNumber, type Notation } from '../format';
-import type { BaseTarget, DateMathParsed, Parsed } from '../parser/parse';
-import { addDuration, diffDaysLabel, formatLongDate, resolveDate } from '../date/datemath';
-import { toWordsEn, toRoman } from '../numerals/numerals';
+import { categories, convert, findUnit, findUnits } from '../registry/index.ts';
+import { formatNumber, type Notation } from '../format.ts';
+import type {
+	BaseTarget,
+	DateMathParsed,
+	FastConvert,
+	GstParsed,
+	Parsed,
+	PercentParsed,
+	TimeParsed
+} from '../parser/parse.ts';
+import { addDuration, diffDaysLabel, formatLongDate, resolveDate } from '../date/datemath.ts';
+import { formatOffset, localZone, zonedParts, zonedToUtc, zoneOffset } from '../date/timezone.ts';
+import { toWordsEn, toRoman } from '../numerals/numerals.ts';
+import { mathUnits } from './mathUnits.ts';
 
-export interface MultiRow { value: string; unit?: string; error?: string }
+export interface MultiRow {
+	value: string;
+	unit?: string;
+	error?: string;
+}
 
 export type EvalResult =
-	| { ok: true; value: string; unit: string; multi?: MultiRow[]; fast?: { categoryId: string; fromId: string; toId: string; raw: number } }
+	| {
+			ok: true;
+			value: string;
+			unit: string;
+			multi?: MultiRow[];
+			fast?: { categoryId: string; fromId: string; toId: string; raw: number };
+	  }
 	| { ok: false; error: string };
 
 /** Wrap several conversion rows; `value` is the flat text used for copy/history. */
 function multiResult(multi: MultiRow[]): EvalResult {
-	const value = multi.filter((m) => !m.error).map((m) => (m.unit ? `${m.value} ${m.unit}` : m.value)).join('\n');
+	const value = multi
+		.filter((m) => !m.error)
+		.map((m) => (m.unit ? `${m.value} ${m.unit}` : m.value))
+		.join('\n');
 	return { ok: true, value, unit: '', multi };
 }
 
@@ -20,27 +43,15 @@ function multiResult(multi: MultiRow[]): EvalResult {
 let math: typeof import('mathjs') | null = null;
 let loading: Promise<void> | null = null;
 
-const REGIONAL_UNITS: [string, string][] = [
-	['gaj', '0.9144 m'],
-	['hath', '0.4572 m'],
-	['bigha', '2529.28 m^2'],
-	['biswa', '126.464 m^2'],
-	['kanal', '505.857 m^2'],
-	['marla', '25.29285264 m^2'],
-	['guntha', '101.17 m^2'],
-	['tola', '11.6638 g'],
-	['maund', '37.3242 kg']
-];
-
 export function loadEngine(): Promise<void> {
 	if (!loading) {
 		loading = import('mathjs')
 			.then((m) => {
-				math = m;
-				for (const [name, def] of REGIONAL_UNITS) {
-					m.createUnit(name, def, { override: true });
+				for (const { name, definition, aliases } of mathUnits()) {
+					m.createUnit(name, { definition, aliases }, { override: true });
 				}
-				m.createUnit('USD', { aliases: ['usd'] });
+				m.createUnit('USD', { aliases: ['usd'] }, { override: true });
+				math = m;
 			})
 			.catch((e) => {
 				// don't cache a rejected promise — a flaky CDN import would otherwise
@@ -56,7 +67,7 @@ export function loadEngine(): Promise<void> {
 export function injectRates(rates: Record<string, number>): void {
 	if (!math) throw new Error('engine not loaded');
 	for (const [code, perUsd] of Object.entries(rates)) {
-		if (code === 'USD' || !perUsd) continue;
+		if (code === 'USD' || !Number.isFinite(perUsd) || perUsd <= 0) continue;
 		const lcode = code.toLowerCase();
 		const isReserved = lcode in math || math.Unit.isValuelessUnit(lcode);
 		math.createUnit(
@@ -75,14 +86,15 @@ export function injectRates(rates: Record<string, number>): void {
 export async function evaluateParsed(
 	parsed: Parsed,
 	notation: Notation = 'auto',
-	precision = 6
+	precision = 6,
+	now: Date = new Date()
 ): Promise<EvalResult> {
-	if (parsed.kind === 'empty' || parsed.kind === 'lookup')
-		return { ok: false, error: '' };
-	if (parsed.kind === 'error')
-		return { ok: false, error: parsed.message };
-	if (parsed.kind === 'date_math')
-		return evaluateDateMath(parsed);
+	if (parsed.kind === 'empty' || parsed.kind === 'lookup') return { ok: false, error: '' };
+	if (parsed.kind === 'error') return { ok: false, error: parsed.message };
+	if (parsed.kind === 'date_math') return evaluateDateMath(parsed);
+	if (parsed.kind === 'percent') return evaluatePercent(parsed, notation, precision);
+	if (parsed.kind === 'gst') return evaluateGst(parsed, notation, precision);
+	if (parsed.kind === 'time') return evaluateTime(parsed, now);
 	if (parsed.kind === 'number')
 		return { ok: true, value: formatNumber(parsed.value, notation, precision), unit: '' };
 
@@ -98,7 +110,9 @@ export async function evaluateParsed(
 	if (parsed.kind === 'convert_multi') {
 		const results: EvalResult[] = [];
 		for (let i = 0; i < parsed.targets.length; i++) {
-			results.push(await evalConvert(parsed.expr, parsed.targets[i], parsed.fasts[i], notation, precision));
+			results.push(
+				await evalConvert(parsed.expr, parsed.targets[i], parsed.fasts[i], notation, precision)
+			);
 		}
 		// every target failed (e.g. the source expression itself is broken):
 		// surface one plain error instead of a card full of error rows.
@@ -119,7 +133,7 @@ export async function evaluateParsed(
 async function evalConvert(
 	expr: string,
 	target: string,
-	fast: { value: number; categoryId: string; fromId: string; toId: string } | undefined,
+	fast: FastConvert | undefined,
 	notation: Notation,
 	precision: number
 ): Promise<EvalResult> {
@@ -129,13 +143,25 @@ async function evalConvert(
 		const raw = convert(value, categoryId, fromId, toId);
 		const to = categories[categoryId].units.find((x) => x.id === toId)!;
 		if (!Number.isFinite(raw)) return { ok: false, error: 'Undefined for this value' };
-		return { ok: true, value: formatNumber(raw, notation, precision), unit: to.symbol, fast: { categoryId, fromId, toId, raw } };
+		return {
+			ok: true,
+			value: formatNumber(raw, notation, precision),
+			unit: to.symbol,
+			fast: { categoryId, fromId, toId, raw }
+		};
 	}
 	// registryOnly targets (fuel economy: reciprocal/non-linear) can't be a mathjs
 	// unit, so they're only reachable via the fast path above, never in expressions.
 	const to = findUnit(target);
 	if (to?.category.registryOnly)
 		return { ok: false, error: `Can't use ${to.unit.symbol} in expressions yet` };
+	// mathjs reads "pt" as a pint; beside CSS units it means a typographic point
+	const css = /(?<![a-z])(?:px|rem|em|pc|picas?)(?![a-z])/i.test(`${expr} ${target}`);
+	if (css && findUnits(target).some((r) => r.category.id === 'typography')) {
+		const points = (t: string) => t.replace(/(?<![a-z])pt(?![a-z])/gi, 'point');
+		const r = await evalMath(points(expr), points(target), notation, precision);
+		return r.ok && r.unit === 'point' ? { ...r, unit: 'pt' } : r;
+	}
 	return evalMath(expr, target, notation, precision);
 }
 
@@ -149,20 +175,28 @@ async function evalMath(
 	try {
 		await loadEngine();
 	} catch {
-		return { ok: false, error: 'Calculator engine failed to load — check your connection and retry' };
+		return {
+			ok: false,
+			error: 'Calculator engine failed to load — check your connection and retry'
+		};
 	}
 	const body = bridgeCompound(expr);
 	const full = target ? `(${body}) to (${target})` : body;
 	try {
-		const r = math!.evaluate(normalizeForMath(full));
-		if (typeof r === 'number') return { ok: true, value: formatNumber(r, notation, precision), unit: '' };
+		const r: unknown = math!.evaluate(normalizeForMath(full));
+		if (typeof r === 'number')
+			return { ok: true, value: formatNumber(r, notation, precision), unit: '' };
 		const formatted: string = math!.format(r, { precision });
 		const sp = formatted.indexOf(' ');
 		const valStr = sp === -1 ? formatted : formatted.slice(0, sp);
 		const unit = sp === -1 ? '' : formatted.slice(sp + 1);
 		// re-render the numeric part in the chosen notation when it parses cleanly
 		const num = Number(valStr);
-		return { ok: true, value: Number.isFinite(num) ? formatNumber(num, notation, precision) : valStr, unit };
+		return {
+			ok: true,
+			value: Number.isFinite(num) ? formatNumber(num, notation, precision) : valStr,
+			unit
+		};
 	} catch (e) {
 		return { ok: false, error: friendly((e as Error).message) };
 	}
@@ -174,11 +208,15 @@ function evaluateNumeral(p: Extract<Parsed, { kind: 'numeral' }>, precision: num
 		return { ok: true, value: formatNumber(p.n, 'fraction', precision), unit: '' };
 	if (p.to === 'roman') {
 		const r = toRoman(p.n);
-		return r ? { ok: true, value: r, unit: '' } : { ok: false, error: 'Roman numerals cover 1–3999' };
+		return r
+			? { ok: true, value: r, unit: '' }
+			: { ok: false, error: 'Roman numerals cover 1–3999' };
 	}
 	// to words (English; the Numerals tab also shows the Indian lakh/crore spelling)
 	const en = toWordsEn(p.n);
-	return en ? { ok: true, value: en, unit: '' } : { ok: false, error: 'Number too large to spell out' };
+	return en
+		? { ok: true, value: en, unit: '' }
+		: { ok: false, error: 'Number too large to spell out' };
 }
 
 function evaluateBase(value: number, targets: BaseTarget[]): EvalResult {
@@ -204,17 +242,28 @@ function bridgeCompound(expr: string): string {
 
 /** mathjs quirks: it knows 'in' as inch and most symbols; map a few common aliases. */
 function normalizeForMath(expr: string): string {
-	return expr
-		.replace(/\bkmph\b/gi, 'km/h')
-		.replace(/\bmph\b/gi, 'mi/h')
-		// mathjs reserves min() and mis-parses bare h/hr; spell time units out.
-		// keep the bare h in km/h · mi/h untouched, and min( ) as the function.
-		.replace(/\b(hours?|hrs?)\b/gi, 'hour')
-		.replace(/\b(minutes?|mins?)\b(?!\s*\()/gi, 'minute')
-		.replace(/°c\b/gi, 'degC')
-		.replace(/°f\b/gi, 'degF')
-		.replace(/\bcelsius\b/gi, 'degC')
-		.replace(/\bfahrenheit\b/gi, 'degF');
+	return (
+		expr
+			.replace(/·/g, ' ')
+			.replace(/²/g, '^2')
+			.replace(/³/g, '^3')
+			.replace(/\b(?:uk|imp) fl oz\b/gi, 'ukfloz')
+			.replace(/\bfl oz\b/gi, 'floz')
+			.replace(/\b(?:uk|imp) gal\b/gi, 'ukgal')
+			.replace(/\bus gal\b/gi, 'gal')
+			.replace(/\b(?:uk|imp) pt\b/gi, 'ukpt')
+			.replace(/\bmetric cup\b/gi, 'cupm')
+			.replace(/\bkmph\b/gi, 'km/h')
+			.replace(/\bmph\b/gi, 'mi/h')
+			// mathjs reserves min() and mis-parses bare h/hr; spell time units out.
+			// keep the bare h in km/h · mi/h untouched, and min( ) as the function.
+			.replace(/\b(hours?|hrs?)\b/gi, 'hour')
+			.replace(/\b(minutes?|mins?)\b(?!\s*\()/gi, 'minute')
+			.replace(/°c\b/gi, 'degC')
+			.replace(/°f\b/gi, 'degF')
+			.replace(/\bcelsius\b/gi, 'degC')
+			.replace(/\bfahrenheit\b/gi, 'degF')
+	);
 }
 
 function friendly(msg: string): string {
@@ -226,26 +275,109 @@ function friendly(msg: string): string {
 }
 
 function evaluateDateMath(parsed: DateMathParsed): EvalResult {
-	if (parsed.subkind === 'weekday') {
-		const d = resolveDate(parsed.targetDate!);
-		if (!d) return { ok: false, error: `Invalid date: "${parsed.targetDate}"` };
-		return { ok: true, value: formatLongDate(d), unit: '' };
-	}
+	const invalid = (text: string): EvalResult => ({ ok: false, error: `Invalid date: "${text}"` });
+	const done = (value: string): EvalResult => ({ ok: true, value, unit: '' });
 
-	if (parsed.subkind === 'arithmetic') {
-		const base = resolveDate(parsed.baseDate!);
-		if (!base) return { ok: false, error: `Invalid date: "${parsed.baseDate}"` };
-		const result = addDuration(base, parsed.durationVal!, parsed.durationUnit!, parsed.operator!);
-		return { ok: true, value: formatLongDate(result), unit: '' };
+	switch (parsed.subkind) {
+		case 'weekday': {
+			const d = resolveDate(parsed.targetDate);
+			return d ? done(formatLongDate(d)) : invalid(parsed.targetDate);
+		}
+		case 'arithmetic': {
+			const base = resolveDate(parsed.baseDate);
+			if (!base) return invalid(parsed.baseDate);
+			const { durationVal, durationUnit, operator } = parsed;
+			return done(formatLongDate(addDuration(base, durationVal, durationUnit, operator)));
+		}
+		case 'difference': {
+			const start = resolveDate(parsed.startDate);
+			const end = resolveDate(parsed.endDate);
+			if (!start) return invalid(parsed.startDate);
+			if (!end) return invalid(parsed.endDate);
+			// "days until 1 jan" means the coming one, not the one already past
+			if (parsed.roll && start > end) {
+				const [date, text, step] =
+					parsed.roll === 'forward' ? [end, parsed.endDate, 1] : [start, parsed.startDate, -1];
+				if (!/\d{4}|today|tomorrow|yesterday/i.test(text))
+					date.setFullYear(date.getFullYear() + step);
+			}
+			return done(diffDaysLabel(start, end));
+		}
 	}
+}
 
-	if (parsed.subkind === 'difference') {
-		const start = resolveDate(parsed.startDate!);
-		const end = resolveDate(parsed.endDate!);
-		if (!start) return { ok: false, error: `Invalid date: "${parsed.startDate}"` };
-		if (!end) return { ok: false, error: `Invalid date: "${parsed.endDate}"` };
-		return { ok: true, value: diffDaysLabel(start, end), unit: '' };
+/** Money-style rounding: two decimals, without the significant-digit cut. */
+function formatAmount(n: number, notation: Notation, precision: number): string {
+	if (notation === 'scientific' || notation === 'engineering')
+		return formatNumber(n, notation, precision);
+	const rounded = Math.round((n + Number.EPSILON) * 100) / 100;
+	return formatNumber(rounded, notation === 'fraction' ? 'auto' : notation, 15);
+}
+
+/** A headline value (what gets copied) with a labelled breakdown below it. */
+function breakdown(value: string, multi: MultiRow[]): EvalResult {
+	return { ok: true, value, unit: '', multi };
+}
+
+function evaluatePercent(p: PercentParsed, notation: Notation, precision: number): EvalResult {
+	const amount = (n: number) => formatAmount(n, notation, precision);
+	if (p.op === 'off') {
+		const saved = (p.base * p.pct) / 100;
+		const price = amount(p.base - saved);
+		return breakdown(price, [
+			{ value: price, unit: `after ${p.pct}% off` },
+			{ value: amount(saved), unit: 'saved' }
+		]);
 	}
+	if (p.op === 'ratio') {
+		if (p.whole === 0) return { ok: false, error: "Can't take a percentage of zero" };
+		return {
+			ok: true,
+			value: formatNumber((p.part / p.whole) * 100, notation, precision),
+			unit: '%'
+		};
+	}
+	if (p.from === 0) return { ok: false, error: 'Percentage change from zero is undefined' };
+	const change = ((p.to - p.from) / Math.abs(p.from)) * 100;
+	const direction = change > 0 ? '% increase' : change < 0 ? '% decrease' : '% change';
+	return { ok: true, value: formatNumber(Math.abs(change), notation, precision), unit: direction };
+}
 
-	return { ok: false, error: 'Unknown date math operation' };
+function evaluateGst(p: GstParsed, notation: Notation, precision: number): EvalResult {
+	const amount = (n: number) => formatAmount(n, notation, precision);
+	const inclusive = p.mode === 'inclusive';
+	const base = inclusive ? p.amount / (1 + p.rate / 100) : p.amount;
+	const total = inclusive ? p.amount : base * (1 + p.rate / 100);
+	const tax = total - base;
+	return breakdown(amount(inclusive ? base : total), [
+		{ value: amount(base), unit: 'base amount' },
+		{ value: amount(tax), unit: `GST @ ${p.rate}%` },
+		// intra-state supplies split the tax equally between centre and state
+		{ value: amount(tax / 2), unit: `CGST and SGST @ ${p.rate / 2}% each` },
+		{ value: amount(total), unit: 'total' }
+	]);
+}
+
+function evaluateTime(p: TimeParsed, now: Date): EvalResult {
+	const from = p.from ?? localZone();
+	const to = p.to ?? localZone();
+	let instant = now;
+	if (p.time) {
+		// the given clock time on today's date in the source zone
+		const today = zonedParts(now, from.id);
+		const wall = Date.UTC(today.year, today.month - 1, today.day, p.time.hour, p.time.minute);
+		instant = zonedToUtc(wall, from.id);
+	}
+	const rows = [to, from].map(({ id, label }) => {
+		const format = (options: Intl.DateTimeFormatOptions) =>
+			new Intl.DateTimeFormat('en-US', { timeZone: id, ...options })
+				.format(instant)
+				.replace(/\u202f/g, ' ');
+		const date = format({ weekday: 'short', month: 'short', day: 'numeric' });
+		return {
+			value: format({ hour: 'numeric', minute: '2-digit' }),
+			unit: `${label} (${formatOffset(zoneOffset(instant, id))}) · ${date}`
+		};
+	});
+	return breakdown(rows[0].value, rows);
 }

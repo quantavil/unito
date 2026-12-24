@@ -1,48 +1,36 @@
-# Project: Almanac Converter
+# Project: Unito (formerly Almanac Converter)
 
 ## Overview
-Almanac Converter is a smart unit converter, live currency converter, and unit-aware calculator built with SvelteKit, TypeScript, and mathjs.
+Smart unit and currency converter and unit-aware calculator. SvelteKit 3, TypeScript 7, mathjs. Static PWA on Cloudflare Pages (project `unito`, https://unito.pages.dev).
 
 ## Structure
 ```
-almanac-converter/
-├── src/
-│   ├── lib/
-│   │   ├── components/  # Svelte UI components (SmartBar, UnitGrid, CategoryNav, DatePanel, BasesPanel, NumeralsPanel, EncodePanel, ResultCard, etc.)
-│   │   ├── registry/    # Unit categories + data, findUnit/searchUnits/convert
-│   │   ├── parser/      # parse() — classifies input (convert/expression/lookup/date_math/base/numeral)
-│   │   ├── engine/      # evaluateParsed — registry fast-path + lazy mathjs; also base + numeral eval
-│   │   ├── numerals/    # Integer ↔ words (English + Indian lakh/crore) and Roman numerals (pure TS)
-│   │   ├── encode/      # Text ↔ Base64 / URL-encoding / hex (Unicode-safe via TextEncoder)
-│   │   ├── date/        # Shared date-math (resolveDate, diffDaysLabel, addDuration) for engine + DatePanel
-│   │   ├── currency/    # Live currency exchange rate loaders + bundled fallback
-│   │   ├── stores/      # Svelte stores for settings, history, and rates
-│   │   ├── clipboard.ts # Safe fallback clipboard copy (+ copyWithToast)
-│   │   ├── format.ts    # Number formatting (auto/decimal/indian/scientific/engineering)
-│   ├── routes/          # SvelteKit routing (+page.svelte, +layout.svelte)
-│   ├── app.css          # Main styling sheet with light/dark variables
-│   ├── app.html         # HTML skeleton
-│   └── service-worker.ts
-├── static/              # Static assets (icon.svg, manifest, robots)
+src/lib/
+  components/, ui/  Svelte UI
+  registry/         categories and units (data.ts), findUnit/findUnits/findUnitPair/convert
+  parser/           parse.ts classifies input; phrases.ts holds percent, GST and time sentences
+  engine/           evaluateParsed; mathUnits.ts derives extra mathjs units from the registry
+  date/             datemath.ts (dates), timezone.ts (zone table, DST-safe conversion)
+  currency/         rate sources, cache, bundled fallback snapshot
+  stores/           persisted stores; storage.ts reads and migrates JSON keys
+  numerals/, encode/, format.ts, clipboard.ts
+src/service-worker/ precache; pages network-first, assets cache-first, APIs untouched
+scripts/            headers.ts writes build/_headers; headers-lib.ts is the tested logic
 ```
 
 ## Conventions
-- Svelte 5 runes (`$state`, `$derived`, etc.) are used for state management.
-- Styling uses CSS variables (sage, rust, paper, panel, ink) for theme support.
-- Adaptive icons using `/icon.svg`.
+- Lib imports use `#lib/...` with file extensions (package.json `imports`); relative imports carry extensions too.
+- No `svelte.config.js`: Kit config is `sveltekit({...})` in `vite.config.ts`.
+- Svelte 5 runes. Tabs, single quotes, no trailing commas.
 
-## Dependencies & Setup
-- Built with `vite` and `@sveltejs/kit` (adapter-static); Bun is the runtime/package manager.
-- Run `bun run dev` to start the dev server (`bun run test` / `check` / `build`).
-- `mathjs` is lazy-loaded for smart-bar expressions only; the grid and date math need no dependencies.
-
-## Critical Information
-- Currency conversion relies on stored exchange rates loaded on mount.
-- All 160+ currency rates returned from API are injected into mathjs; conflicting names (like CUP) are registered as uppercase-only.
-- Date logic (arithmetic, differences, weekdays, timezone conversion, Unix-epoch ↔ calendar) is vanilla JS — no moment/date-fns. The smart bar (engine.ts) and the graphical Date tab (DatePanel.svelte) share one helper, `lib/date/datemath.ts`, so they can't drift. Timezone offsets come from `Intl.DateTimeFormat`; epoch and calendar fields round-trip in UTC.
-
-## Insights
-- `loadEngine` and `loadRates` run asynchronously and in parallel, and don't block the first paint.
+## Critical information
+- Storage keys are `unito.<name>.v1`. `persisted(key, initial, valid, legacyKey)` moves `almanac.*.v1` values over; rates do the same in `currency.ts`. The pre-paint script in `app.html` reads the theme key itself.
+- Rate source origins go into the CSP `connect-src` automatically from `RATE_SOURCES`.
+- A new inline script in the HTML is hashed by the build. Inline event-handler attributes would be blocked by the CSP.
+- Registry unit symbols may repeat across categories (`pt`, `in`, `mm`); the parser picks the category both ends share, so category order sets the default meaning.
+- A unit mathjs lacks must be added to `engine/mathUnits.ts` to work inside expressions.
+- All currency codes are injected into mathjs; names that clash (CUP) are uppercase only.
+- `parse()` tries sentence idioms (time, GST, percent) before any rewriting.
 
 ## Blunders
-- Hallucinated `setInterval` polling leak and mathjs `h` parsing conflict in initial audit draft. Rectified by testing behavior directly in node/bun run times before finalizing plans.
+- Hallucinated `setInterval` polling leak and mathjs `h` parsing conflict in initial audit draft. Rectified by testing behaviour directly in node/bun before finalising plans.
